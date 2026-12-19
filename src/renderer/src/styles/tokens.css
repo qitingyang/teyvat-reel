@@ -1,0 +1,58 @@
+@theme {
+  --color-bg-0: #18181a;
+  --color-bg-1: #1f2021;
+  --color-bg-2: #292a2b;
+  --color-bg-3: #353638;
+  --color-border: #6e7175;
+  --color-fg-1: #e4e7ed;
+  --color-fg-2: #a0a3a8;
+  --color-fg-3: #56585c;
+
+  --color-el-anemo: #169e75;
+  --color-el-anemo-tint: #185744;
+  --color-el-pyro: #e3625f;
+  --color-el-pyro-tint: #571918;
+  --color-el-geo: #9c8c16;
+  --color-el-geo-tint: #574f18;
+  --color-el-electro: #e23bf5;
+  --color-el-electro-tint: #501857;
+  --color-el-dendro: #3c9e48;
+  --color-el-dendro-tint: #185720;
+  --color-el-hydro: #3895ba;
+  --color-el-hydro-tint: #184557;
+  --color-el-cryo: #3d89fc;
+  --color-el-cryo-tint: #183157;
+  --color-el-other: #a0a3a8;
+  --color-el-other-tint: #353638;
+
+  --color-ok: #3d9c6c;
+  --color-warn: #b28332;
+  --color-err: #ff4538;
+  --color-primary: #e1e4eb;
+  --color-on-primary: #18181a;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+  --spacing-6: 24px;
+  --spacing-8: 32px;
+
+  --text-caption: 12px;
+  --text-caption--line-height: 1.5;
+  --text-body: 14px;
+  --text-body--line-height: 1.5;
+  --text-heading: 16px;
+  --text-heading--line-height: 1.5;
+  --text-title: 20px;
+  --text-title--line-height: 1.4;
+
+  --font-sans:
+    'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui,
+    sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
+}

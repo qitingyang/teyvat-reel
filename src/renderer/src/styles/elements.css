@@ -1,0 +1,39 @@
+.el-anemo {
+  --el-accent: var(--color-el-anemo);
+  --el-tint: var(--color-el-anemo-tint);
+}
+
+.el-pyro {
+  --el-accent: var(--color-el-pyro);
+  --el-tint: var(--color-el-pyro-tint);
+}
+
+.el-geo {
+  --el-accent: var(--color-el-geo);
+  --el-tint: var(--color-el-geo-tint);
+}
+
+.el-electro {
+  --el-accent: var(--color-el-electro);
+  --el-tint: var(--color-el-electro-tint);
+}
+
+.el-dendro {
+  --el-accent: var(--color-el-dendro);
+  --el-tint: var(--color-el-dendro-tint);
+}
+
+.el-hydro {
+  --el-accent: var(--color-el-hydro);
+  --el-tint: var(--color-el-hydro-tint);
+}
+
+.el-cryo {
+  --el-accent: var(--color-el-cryo);
+  --el-tint: var(--color-el-cryo-tint);
+}
+
+.el-other {
+  --el-accent: var(--color-el-other);
+  --el-tint: var(--color-el-other-tint);
+}

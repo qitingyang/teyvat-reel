@@ -1,0 +1,86 @@
+import { dialog, ipcMain } from 'electron'
+import { z } from 'zod'
+import { API_CHANNELS } from '../../shared/api'
+import { defaultLayout } from '../../shared/domain/layout'
+import type { Project, ProjectSummary } from '../../shared/domain/project'
+import type { ProjectStore } from './store'
+
+interface ProjectsIpcDeps {
+  getStore: () => ProjectStore
+}
+
+const idSchema = z.string()
+const renameArgsSchema = z.tuple([z.string(), z.string()])
+const writeArgsSchema = z.tuple([z.string(), z.record(z.string(), z.unknown())])
+
+function invalidProjectArgs(): Error {
+  return new Error('项目信息不完整，请返回项目列表后重试。')
+}
+
+export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
+  ipcMain.handle(API_CHANNELS.projects.list, (): Promise<ProjectSummary[]> =>
+    deps.getStore().list(),
+  )
+
+  ipcMain.handle(
+    API_CHANNELS.projects.create,
+    async (_event, rawName: unknown, rawCount: unknown): Promise<ProjectSummary> => {
+      const name = z.string().safeParse(rawName)
+      if (!name.success) throw new Error('请输入项目名称。')
+      const count = z.number().safeParse(rawCount)
+      if (!count.success) throw new Error('请选择人数。')
+      const layout = defaultLayout(count.data)
+      if (layout === null) throw new Error('请选择人数。')
+      return deps.getStore().create(name.data, layout)
+    },
+  )
+
+  ipcMain.handle(
+    API_CHANNELS.projects.rename,
+    async (_event, rawId: unknown, rawName: unknown): Promise<ProjectSummary> => {
+      const parsed = renameArgsSchema.safeParse([rawId, rawName])
+      if (!parsed.success) throw invalidProjectArgs()
+      const [id, name] = parsed.data
+      return deps.getStore().rename(id, name)
+    },
+  )
+
+  ipcMain.handle(API_CHANNELS.projects.delete, async (_event, rawId: unknown): Promise<void> => {
+    const parsed = idSchema.safeParse(rawId)
+    if (!parsed.success) throw invalidProjectArgs()
+    await deps.getStore().remove(parsed.data)
+  })
+
+  ipcMain.handle(API_CHANNELS.projects.read, async (_event, rawId: unknown): Promise<Project> => {
+    const parsed = idSchema.safeParse(rawId)
+    if (!parsed.success) throw invalidProjectArgs()
+    return deps.getStore().read(parsed.data)
+  })
+
+  ipcMain.handle(
+    API_CHANNELS.projects.write,
+    async (_event, rawId: unknown, rawProject: unknown): Promise<Project> => {
+      const parsed = writeArgsSchema.safeParse([rawId, rawProject])
+      if (!parsed.success) throw invalidProjectArgs()
+      const [id, project] = parsed.data
+      return deps.getStore().write(id, project as Project)
+    },
+  )
+
+  ipcMain.handle(
+    API_CHANNELS.projects.selectCard,
+    async (_event, rawId: unknown): Promise<string | null> => {
+      const parsed = idSchema.safeParse(rawId)
+      if (!parsed.success) throw invalidProjectArgs()
+      const result = await dialog.showOpenDialog({
+        title: '选择 UID 卡图片',
+        properties: ['openFile'],
+        filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+      })
+      if (result.canceled || result.filePaths.length === 0) return null
+      const sourcePath = result.filePaths[0]
+      if (sourcePath === undefined) return null
+      return deps.getStore().copyCard(parsed.data, sourcePath)
+    },
+  )
+}
