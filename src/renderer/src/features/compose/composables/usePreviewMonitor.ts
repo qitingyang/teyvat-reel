@@ -16,6 +16,7 @@ import {
   previewRenderSize,
   type PreviewQualityScale,
 } from '../model/preview-quality'
+import { formatSeconds } from '../model/format'
 import { errorMessage } from '@renderer/app/errors'
 
 const FINISHED_PRELOAD_SECONDS = 2.5
@@ -80,6 +81,34 @@ export function usePreviewMonitor(options: PreviewMonitorOptions) {
     const section = previewSection.value
     if (section === null) return '正在准备时间线'
     return `${section.element} · ${previewIntro.value ? '元素转场' : previewTitle.value}`
+  })
+  const headMeta = computed<string[]>(() => {
+    const location = previewLocation.value
+    if (location === null) return []
+    const meta: string[] = []
+    let partDuration = 0
+    if (location.opening) {
+      const opening = timeline.value.opening
+      if (opening === null) return []
+      meta.push(`${opening.cells.length} 位旅行者`)
+      partDuration = opening.duration
+    } else {
+      const section = location.section
+      if (section === null) return []
+      const sections = timeline.value.sections
+      meta.push(`元素 ${sections.indexOf(section) + 1}/${sections.length}`)
+      if (location.intro) {
+        meta.push(`共 ${section.batches.length} 批`)
+        partDuration = section.introDuration
+      } else if (location.batch !== null) {
+        meta.push(`批次 ${section.batches.indexOf(location.batch) + 1}/${section.batches.length}`)
+        partDuration = location.batch.duration
+      }
+    }
+    if (partDuration > 0) {
+      meta.push(`本段 ${formatSeconds(location.localTime)} / ${formatSeconds(partDuration)}`)
+    }
+    return meta
   })
 
   function disposeMonitorSources(): void {
@@ -316,6 +345,7 @@ export function usePreviewMonitor(options: PreviewMonitorOptions) {
     wallSize,
     previewSection,
     headStatus,
+    headMeta,
     monitorBusy,
     monitorError,
     refresh,

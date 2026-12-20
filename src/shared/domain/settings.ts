@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { UPDATE_SOURCES } from './update'
 
 const THEME_MODES = ['dark', 'light', 'system'] as const
 export type ThemeMode = (typeof THEME_MODES)[number]
@@ -19,6 +20,7 @@ export const settingsSchema = z
     exportDir: nullablePath,
     projectDataRoot: nullablePath,
     theme: z.enum(THEME_MODES),
+    updateSource: z.enum(UPDATE_SOURCES).default('cnb'),
   })
   .strict()
 
@@ -29,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   exportDir: null,
   projectDataRoot: null,
   theme: 'dark',
+  updateSource: 'cnb',
 }
 
 export interface SettingsSnapshot extends Settings {

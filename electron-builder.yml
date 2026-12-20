@@ -20,3 +20,8 @@ win:
     - zip
 nsis:
   artifactName: ${productName}-Setup-${version}.${ext}
+  oneClick: false
+  perMachine: false
+  selectPerMachineByDefault: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true

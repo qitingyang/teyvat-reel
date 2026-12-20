@@ -96,6 +96,7 @@ const {
   wallSize,
   previewSection,
   headStatus,
+  headMeta,
   monitorBusy,
   monitorError,
   refresh: refreshMonitor,
@@ -171,6 +172,7 @@ watch(
     <TimelineToolbar
       v-model:quality="previewQuality"
       :head-status="headStatus"
+      :head-meta="headMeta"
       :gap="sourceTimeline.gap"
       :busy="busy"
       @gap-change="emit('gap-change', $event)"

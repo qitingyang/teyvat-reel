@@ -5,6 +5,7 @@ import { PREVIEW_QUALITY_SCALES, type PreviewQualityScale } from '../model/previ
 
 const props = defineProps<{
   headStatus: string
+  headMeta: string[]
   gap: number
   busy: boolean
   quality: PreviewQualityScale
@@ -42,6 +43,10 @@ function onQualityChange(event: Event): void {
     <div class="head-status" aria-live="polite">
       <span class="status-dot" aria-hidden="true"></span>
       <span class="status-now">{{ headStatus }}</span>
+      <template v-if="headMeta.length > 0">
+        <span class="status-divider" aria-hidden="true"></span>
+        <span v-for="item in headMeta" :key="item" class="status-chip">{{ item }}</span>
+      </template>
     </div>
 
     <div class="controls">
@@ -115,11 +120,33 @@ function onQualityChange(event: Event): void {
 }
 
 .status-now {
+  min-width: 0;
   overflow: hidden;
   color: var(--color-fg-1);
   font-size: var(--text-caption);
   font-weight: 500;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-divider {
+  width: 1px;
+  height: 12px;
+  flex: none;
+  margin: 0 2px;
+  background: var(--color-border);
+}
+
+.status-chip {
+  flex: none;
+  padding: 2px 7px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg-2);
+  color: var(--color-fg-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
   white-space: nowrap;
 }
 

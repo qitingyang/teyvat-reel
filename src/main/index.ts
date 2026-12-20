@@ -175,13 +175,16 @@ if (!hasSingleInstanceLock) {
         getProjectRoot: () => effectiveProjectDataRoot(settingsState),
         applySettings,
       })
-      const updater = createUpdaterService((state) => {
-        for (const window of BrowserWindow.getAllWindows()) {
-          if (!window.isDestroyed()) {
-            window.webContents.send(API_CHANNELS.update.changed, state)
+      const updater = createUpdaterService(
+        (state) => {
+          for (const window of BrowserWindow.getAllWindows()) {
+            if (!window.isDestroyed()) {
+              window.webContents.send(API_CHANNELS.update.changed, state)
+            }
           }
-        }
-      })
+        },
+        () => settingsState.updateSource,
+      )
       registerUpdateIpc(updater)
 
       const win = createMainWindow(settingsState)

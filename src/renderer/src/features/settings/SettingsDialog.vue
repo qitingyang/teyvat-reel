@@ -5,7 +5,7 @@ import ModalDialog from '@renderer/core/ui/ModalDialog.vue'
 import { errorMessage } from '@renderer/app/errors'
 import type { CustomLibrarySnapshot } from '@shared/domain/custom-library'
 import type { Settings, SettingsSnapshot, ThemeMode } from '@shared/domain/settings'
-import type { UpdateState } from '@shared/domain/update'
+import type { UpdateSource, UpdateState } from '@shared/domain/update'
 import { api } from '@renderer/platform/api'
 
 const props = defineProps<{
@@ -28,11 +28,22 @@ const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
   { value: 'system', label: '跟随系统' },
 ]
 
+const UPDATE_SOURCE_OPTIONS: { value: UpdateSource; label: string }[] = [
+  { value: 'cnb', label: 'CNB（推荐）' },
+  { value: 'github', label: 'GitHub' },
+]
+
+const UPDATE_SOURCE_LABELS: Record<UpdateSource, string> = {
+  cnb: 'CNB',
+  github: 'GitHub',
+}
+
 const draft = reactive<Settings>({
   materialRoot: null,
   exportDir: null,
   projectDataRoot: null,
   theme: 'dark',
+  updateSource: 'cnb',
 })
 
 const busy = ref(false)
@@ -57,6 +68,13 @@ const updateCheckDisabled = computed(
     updateState.value.phase === 'checking' ||
     updateState.value.phase === 'downloading',
 )
+
+const updateSourceText = computed(() => {
+  const source = updateState.value?.source
+  if (source === undefined || source === null) return null
+  const label = UPDATE_SOURCE_LABELS[source]
+  return updateState.value?.mode === 'portable' ? `下载页面：${label}` : `下载来源：${label}`
+})
 
 function formatBytes(value: number | null): string {
   if (value === null || !Number.isFinite(value) || value < 0) return ''
@@ -152,6 +170,7 @@ watch(
       exportDir: props.snapshot.exportDir,
       projectDataRoot: props.snapshot.projectDataRoot,
       theme: props.snapshot.theme,
+      updateSource: props.snapshot.updateSource,
     })
   },
 )
@@ -341,6 +360,25 @@ async function save(): Promise<void> {
           </button>
         </div>
 
+        <div class="field">
+          <span class="label">默认下载来源</span>
+          <div class="theme-options" role="radiogroup" aria-label="默认下载来源">
+            <label v-for="option in UPDATE_SOURCE_OPTIONS" :key="option.value" class="theme-option">
+              <input
+                v-model="draft.updateSource"
+                type="radio"
+                :value="option.value"
+                :disabled="busy"
+              />
+              <span>{{ option.label }}</span>
+            </label>
+          </div>
+          <p class="hint">
+            CNB 是国内镜像。每次检查都会同时查询 CNB 和
+            GitHub：同一版本优先使用这里选择的来源，首选不可用时自动换用另一个，不会修改此选择。保存后下次检查生效。
+          </p>
+        </div>
+
         <p v-if="updateState === null" class="hint">正在获取版本信息…</p>
         <p v-else-if="updateState.mode === 'development'" class="hint">当前版本暂不能检查更新。</p>
         <p v-else-if="updateState.phase === 'idle'" class="hint">
@@ -350,10 +388,17 @@ async function save(): Promise<void> {
               : '手动检查是否有新版本。'
           }}
         </p>
-        <p v-else-if="updateState.phase === 'checking'" class="hint" role="status">正在检查更新…</p>
-        <p v-else-if="updateState.phase === 'up-to-date'" class="hint" role="status">
-          已是最新版本。
+        <p v-else-if="updateState.phase === 'checking'" class="hint" role="status">
+          {{ updateState.statusMessage ?? '正在检查更新…' }}
         </p>
+        <template v-else-if="updateState.phase === 'up-to-date'">
+          <p class="hint" role="status">
+            {{ updateState.statusMessage === null ? '已是最新版本。' : '暂未发现可更新版本。' }}
+          </p>
+          <p v-if="updateState.statusMessage !== null" class="notice" role="status">
+            {{ updateState.statusMessage }}
+          </p>
+        </template>
         <template v-else-if="updateState.phase === 'error'">
           <p class="error" role="alert">{{ updateState.errorMessage }}</p>
           <div class="update-actions">
@@ -399,6 +444,10 @@ async function save(): Promise<void> {
                 ? `新版本 v${updateState.availableVersion} 已下载`
                 : `发现新版本 v${updateState.availableVersion}`
             }}
+          </p>
+          <p v-if="updateSourceText !== null" class="hint">{{ updateSourceText }}</p>
+          <p v-if="updateState.statusMessage !== null" class="notice" role="status">
+            {{ updateState.statusMessage }}
           </p>
           <p v-if="updateState.mode === 'portable'" class="hint">
             免安装版请前往下载页面获取新的压缩包。
@@ -594,8 +643,15 @@ async function save(): Promise<void> {
   color: var(--color-fg-2);
 }
 
+.notice {
+  margin: 0;
+  font-size: var(--text-caption);
+  color: var(--color-warn);
+}
+
 .theme-options {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--spacing-2);
 }
 
