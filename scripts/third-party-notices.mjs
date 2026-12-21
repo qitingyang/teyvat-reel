@@ -42,6 +42,16 @@ const packages = [
   },
 ]
 
+const fonts = [
+  {
+    name: 'Noto Sans SC Bold',
+    version: '2.004',
+    license: 'SIL Open Font License 1.1',
+    source: 'https://github.com/notofonts/noto-cjk/tree/main/Sans/SubsetOTF/SC',
+    licensePath: join(root, 'src/renderer/src/assets/fonts/OFL.txt'),
+  },
+]
+
 function readJson(path) {
   return JSON.parse(readFileSync(path, 'utf8'))
 }
@@ -93,6 +103,18 @@ function formatPackage(entry) {
   return lines.join('\n')
 }
 
+function formatFont(entry) {
+  const lines = [
+    '='.repeat(80),
+    `${entry.name} ${entry.version}`,
+    `License: ${entry.license}`,
+    `Source: ${entry.source}`,
+    '-'.repeat(80),
+    readFileSync(entry.licensePath, 'utf8').trim(),
+  ]
+  return lines.join('\n')
+}
+
 function buildNotice() {
   const app = readJson(join(root, 'package.json'))
   const header = [
@@ -110,7 +132,7 @@ function buildNotice() {
     '',
   ].join('\n')
 
-  return `${header}${packages.map(formatPackage).join('\n\n')}\n`
+  return `${header}${[...packages.map(formatPackage), ...fonts.map(formatFont)].join('\n\n')}\n`
 }
 
 const notice = buildNotice()

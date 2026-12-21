@@ -229,32 +229,18 @@ function confirmRemove(): void {
 
 .create-row {
   display: flex;
+  align-items: center;
   gap: var(--spacing-2);
 }
 
 .input {
   flex: 1;
   min-width: 0;
-  height: 32px;
-  padding: 0 var(--spacing-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-1);
-  font-size: var(--text-body);
 }
 
 .count {
   flex: none;
   width: 112px;
-}
-
-.input:disabled {
-  color: var(--color-fg-3);
-}
-
-.input::placeholder {
-  color: var(--color-fg-2);
 }
 
 .grow {
@@ -287,7 +273,7 @@ function confirmRemove(): void {
   align-items: center;
   gap: var(--spacing-2);
   padding: var(--spacing-2);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-1);
 }
@@ -305,7 +291,7 @@ function confirmRemove(): void {
   color: var(--color-fg-1);
   text-align: left;
   cursor: pointer;
-  transition: background-color 120ms ease-out;
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .open-button:hover {
@@ -328,12 +314,13 @@ function confirmRemove(): void {
 
 .badge {
   flex: none;
-  padding: 0 var(--spacing-2);
-  border-radius: 9999px;
-  background-color: var(--color-bg-2);
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--color-warn) 32%, transparent);
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--color-warn) 12%, var(--color-bg-2));
   color: var(--color-warn);
   font-size: var(--text-caption);
-  line-height: 18px;
+  line-height: 1.4;
 }
 
 .date {
@@ -347,115 +334,7 @@ function confirmRemove(): void {
   color: var(--color-fg-2);
 }
 
-.icon-button {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-2);
-  cursor: pointer;
-  transition: background-color 120ms ease-out;
-}
-
-.icon-button:hover {
-  background-color: var(--color-bg-3);
-}
-
-.icon-button:disabled {
-  border-width: 0;
-  color: var(--color-fg-3);
-  cursor: not-allowed;
-}
-
-.danger {
-  height: 32px;
-  padding: 0 var(--spacing-4);
-  border: 0;
-  border-radius: var(--radius-md);
-  background-color: var(--color-err);
-  color: var(--color-bg-0);
-  font-size: var(--text-body);
-  cursor: pointer;
-  transition: background-color 120ms ease-out;
-}
-
-.danger:disabled {
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-3);
-  cursor: not-allowed;
-}
-
-.btn,
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-2);
-  height: 32px;
-  padding: 0 var(--spacing-4);
-  border-radius: var(--radius-md);
-  font-size: var(--text-body);
-  cursor: pointer;
-  transition: background-color 120ms ease-out;
-}
-
-.btn {
-  border: 1px solid var(--color-border);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-1);
-}
-
-.btn:hover {
-  background-color: var(--color-bg-3);
-}
-
-.btn:disabled {
-  border-width: 0;
-  color: var(--color-fg-3);
-  cursor: not-allowed;
-}
-
-.btn-primary {
-  flex: none;
-  border: 0;
-  background-color: var(--color-primary);
-  color: var(--color-on-primary);
-  font-weight: 500;
-}
-
-.btn-primary:disabled {
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-3);
-  cursor: not-allowed;
-}
-
 .confirm {
   padding: var(--spacing-6);
-}
-
-.dialog-title {
-  margin: 0 0 var(--spacing-2);
-  font-size: var(--text-heading);
-  line-height: var(--text-heading--line-height);
-  font-weight: 600;
-  color: var(--color-fg-1);
-}
-
-.dialog-body {
-  margin: 0 0 var(--spacing-6);
-  font-size: var(--text-body);
-  line-height: var(--text-body--line-height);
-  color: var(--color-fg-2);
-}
-
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--spacing-2);
 }
 </style>

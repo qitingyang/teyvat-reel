@@ -2,7 +2,11 @@ import { dialog, ipcMain } from 'electron'
 import { z } from 'zod'
 import { API_CHANNELS } from '../../shared/api'
 import { defaultLayout } from '../../shared/domain/layout'
-import type { Project, ProjectSummary } from '../../shared/domain/project'
+import {
+  CARD_IMAGE_EXTENSIONS,
+  type Project,
+  type ProjectSummary,
+} from '../../shared/domain/project'
 import type { ProjectStore } from './store'
 
 interface ProjectsIpcDeps {
@@ -12,6 +16,12 @@ interface ProjectsIpcDeps {
 const idSchema = z.string()
 const renameArgsSchema = z.tuple([z.string(), z.string()])
 const writeArgsSchema = z.tuple([z.string(), z.record(z.string(), z.unknown())])
+const saveCroppedCardArgsSchema = z.tuple([
+  z.string(),
+  z.enum(CARD_IMAGE_EXTENSIONS),
+  z.instanceof(Uint8Array),
+])
+const removeUnusedCardArgsSchema = z.tuple([z.string(), z.string()])
 
 function invalidProjectArgs(): Error {
   return new Error('项目信息不完整，请返回项目列表后重试。')
@@ -73,7 +83,7 @@ export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
       const parsed = idSchema.safeParse(rawId)
       if (!parsed.success) throw invalidProjectArgs()
       const result = await dialog.showOpenDialog({
-        title: '选择 UID 卡图片',
+        title: '选择名片图片',
         properties: ['openFile'],
         filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
       })
@@ -81,6 +91,26 @@ export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
       const sourcePath = result.filePaths[0]
       if (sourcePath === undefined) return null
       return deps.getStore().copyCard(parsed.data, sourcePath)
+    },
+  )
+
+  ipcMain.handle(
+    API_CHANNELS.projects.saveCroppedCard,
+    async (_event, rawId: unknown, rawExtension: unknown, rawData: unknown): Promise<string> => {
+      const parsed = saveCroppedCardArgsSchema.safeParse([rawId, rawExtension, rawData])
+      if (!parsed.success) throw invalidProjectArgs()
+      const [id, extension, data] = parsed.data
+      return deps.getStore().saveCroppedCard(id, extension, data)
+    },
+  )
+
+  ipcMain.handle(
+    API_CHANNELS.projects.removeUnusedCard,
+    async (_event, rawId: unknown, rawFileName: unknown): Promise<void> => {
+      const parsed = removeUnusedCardArgsSchema.safeParse([rawId, rawFileName])
+      if (!parsed.success) throw invalidProjectArgs()
+      const [id, fileName] = parsed.data
+      await deps.getStore().removeUnusedCard(id, fileName)
     },
   )
 }

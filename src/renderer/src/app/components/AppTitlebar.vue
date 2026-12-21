@@ -73,6 +73,7 @@ const emit = defineEmits<{ 'toggle-left': []; 'toggle-right': []; 'open-settings
   position: relative;
   height: 40px;
   flex: none;
+  border-bottom: 1px solid var(--color-border-subtle);
   background-color: var(--color-bg-0);
 }
 
@@ -109,7 +110,7 @@ const emit = defineEmits<{ 'toggle-left': []; 'toggle-right': []; 'open-settings
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-1);
-  height: 28px;
+  height: var(--control-height-sm);
   padding: 0 var(--spacing-2);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -118,8 +119,8 @@ const emit = defineEmits<{ 'toggle-left': []; 'toggle-right': []; 'open-settings
   font-size: var(--text-caption);
   cursor: pointer;
   transition:
-    background-color 120ms ease-out,
-    color 120ms ease-out;
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .titlebar-button:hover {
@@ -127,15 +128,10 @@ const emit = defineEmits<{ 'toggle-left': []; 'toggle-right': []; 'open-settings
   color: var(--color-fg-1);
 }
 
-.titlebar-button:focus-visible {
-  outline: 2px solid var(--color-fg-1);
-  outline-offset: 2px;
-}
-
 .divider {
   width: 1px;
   height: 16px;
   align-self: center;
-  background-color: var(--color-border);
+  background-color: var(--color-border-subtle);
 }
 </style>

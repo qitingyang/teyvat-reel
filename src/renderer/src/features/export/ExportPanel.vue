@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Download } from 'lucide-vue-next'
 import { errorMessage } from '@renderer/app/errors'
 import type { Timeline } from '@shared/domain/composition'
+import type { ProgressBarPlacement } from '@shared/domain/progress-bar'
 import type { NormalizeResult } from '@renderer/core/audio/mix'
 import { api } from '@renderer/platform/api'
 import {
@@ -19,6 +20,7 @@ import {
   type FrameRate,
   type ResolutionPreset,
 } from './run'
+import { isVideoEncoderConfigSupported } from './video-encoder'
 
 const props = withDefaults(
   defineProps<{
@@ -28,15 +30,28 @@ const props = withDefaults(
     audioError?: string | null
     audioProgress?: { done: number; total: number }
     primary?: boolean
+    settingsBusy?: boolean
+    progressBarPlacement: ProgressBarPlacement
   }>(),
   {
     audioBusy: false,
     audioError: null,
     audioProgress: () => ({ done: 0, total: 0 }),
     primary: false,
+    settingsBusy: false,
   },
 )
-const emit = defineEmits<{ 'prepare-audio': []; 'exporting-change': [active: boolean] }>()
+const emit = defineEmits<{
+  'prepare-audio': []
+  'exporting-change': [active: boolean]
+  'progress-bar-change': [placement: ProgressBarPlacement]
+}>()
+
+const progressBarOptions: ReadonlyArray<{ value: ProgressBarPlacement; label: string }> = [
+  { value: 'off', label: '关闭' },
+  { value: 'top', label: '顶部' },
+  { value: 'bottom', label: '底部' },
+]
 
 const resolution = ref<ResolutionPreset>(DEFAULT_RESOLUTION)
 const frameRate = ref<FrameRate>(DEFAULT_FRAME_RATE)
@@ -46,19 +61,37 @@ const video = computed(() =>
     resolution: resolution.value,
     frameRate: frameRate.value,
     bitratePreset: bitratePreset.value,
+    progressBarPlacement: props.progressBarPlacement,
   }),
 )
 const starting = ref(false)
 const running = ref(false)
 const locked = computed(() => starting.value || running.value)
+const saving = computed(() => props.settingsBusy)
+const placementLocked = computed(() => locked.value || saving.value)
 const targetPath = ref<string | null>(null)
 const error = ref<string | null>(null)
 const progress = ref<ExportProgress | null>(null)
 const elapsed = ref<number | null>(null)
+type EncoderSupport = 'checking' | 'supported' | 'unsupported'
+const encoderSupport = ref<EncoderSupport>('checking')
 
 let controller: AbortController | null = null
 let disposed = false
 let exporting = false
+let encoderSupportRequest = 0
+
+watch(
+  video,
+  async (current) => {
+    const request = ++encoderSupportRequest
+    encoderSupport.value = 'checking'
+    const supported = await isVideoEncoderConfigSupported(current)
+    if (disposed || request !== encoderSupportRequest) return
+    encoderSupport.value = supported ? 'supported' : 'unsupported'
+  },
+  { immediate: true },
+)
 
 const ready = computed(() => props.audio !== null && !props.audioBusy && props.audioError === null)
 const audioPercent = computed(() =>
@@ -70,7 +103,7 @@ const audioPercent = computed(() =>
 const label = computed(() => {
   const current = progress.value
   if (current === null) return ''
-  if (current.phase === 'thumbnails') return `准备 UID 卡 ${current.done} / ${current.total}`
+  if (current.phase === 'thumbnails') return `准备名片 ${current.done} / ${current.total}`
   if (current.phase === 'audio') return `处理音频 ${current.done} / ${current.total}`
   if (current.phase === 'finalizing') return '正在完成导出…'
   return `生成画面 ${current.done} / ${current.total}`
@@ -99,7 +132,15 @@ function announceExporting(active: boolean): void {
 
 async function start(): Promise<void> {
   const audio = props.audio
-  if (locked.value || !ready.value || audio === null) return
+  if (
+    locked.value ||
+    saving.value ||
+    !ready.value ||
+    encoderSupport.value !== 'supported' ||
+    audio === null
+  ) {
+    return
+  }
   starting.value = true
   announceExporting(true)
   let started = false
@@ -162,11 +203,14 @@ type PanelTone = 'ok' | 'busy' | 'error' | 'idle'
 const status = computed<{ label: string; tone: PanelTone }>(() => {
   if (starting.value) return { label: '准备导出', tone: 'busy' }
   if (running.value) return { label: '导出中', tone: 'busy' }
+  if (saving.value) return { label: '保存中', tone: 'busy' }
   if (error.value) return { label: '导出失败', tone: 'error' }
   if (props.audioBusy) return { label: '准备音频', tone: 'busy' }
   if (props.audioError) return { label: '音频准备失败', tone: 'error' }
   if (elapsed.value !== null) return { label: '已完成', tone: 'ok' }
+  if (encoderSupport.value === 'unsupported') return { label: '规格不支持', tone: 'error' }
   if (!ready.value) return { label: '等待音频', tone: 'idle' }
+  if (encoderSupport.value === 'checking') return { label: '检查规格', tone: 'busy' }
   return { label: '已就绪', tone: 'ok' }
 })
 
@@ -207,6 +251,11 @@ const resultTitle = computed(() => {
 const actionHint = computed(() => {
   if (starting.value) return '请在系统窗口中选择保存位置。'
   if (running.value) return '导出期间请保持窗口开启，可随时取消。'
+  if (saving.value) return '正在保存项目，请稍候再导出。'
+  if (encoderSupport.value === 'checking') return '正在检查当前设备的编码支持。'
+  if (encoderSupport.value === 'unsupported') {
+    return '当前设备不支持所选规格，请降低分辨率或帧率。'
+  }
   return ''
 })
 
@@ -305,6 +354,35 @@ function bitrateLabel(value: number): string {
       </div>
     </section>
 
+    <section class="card" aria-label="分段进度条">
+      <header class="card-head">
+        <h3 class="card-title">分段进度条</h3>
+        <span class="card-note">{{ placementLocked ? '已锁定' : '按需开启' }}</span>
+      </header>
+      <fieldset class="placement-field">
+        <legend class="visually-hidden">进度条位置</legend>
+        <div class="placement-options">
+          <label
+            v-for="option in progressBarOptions"
+            :key="option.value"
+            class="placement-option"
+            :class="{ selected: progressBarPlacement === option.value }"
+          >
+            <input
+              type="radio"
+              name="progress-bar-placement"
+              :value="option.value"
+              :checked="progressBarPlacement === option.value"
+              :disabled="placementLocked"
+              @change="emit('progress-bar-change', option.value)"
+            />
+            <span>{{ option.label }}</span>
+          </label>
+        </div>
+      </fieldset>
+      <p class="placement-hint">选择进度条的显示位置。</p>
+    </section>
+
     <section class="card" aria-label="输出规格">
       <header class="card-head">
         <h3 class="card-title">输出规格</h3>
@@ -312,7 +390,11 @@ function bitrateLabel(value: number): string {
       </header>
       <dl class="spec-grid">
         <div class="spec">
-          <dt>画面尺寸</dt>
+          <dt>原画面</dt>
+          <dd>{{ video.contentWidth }} × {{ video.contentHeight }}</dd>
+        </div>
+        <div v-if="progressBarPlacement !== 'off'" class="spec">
+          <dt>成片尺寸</dt>
           <dd>{{ video.width }} × {{ video.height }}</dd>
         </div>
         <div class="spec">
@@ -366,7 +448,7 @@ function bitrateLabel(value: number): string {
       </template>
       <div v-else-if="audioError" class="audio-error" role="alert">
         <span>{{ audioError }}</span>
-        <button type="button" class="retry" @click="emit('prepare-audio')">重试</button>
+        <button type="button" class="text-button retry" @click="emit('prepare-audio')">重试</button>
       </div>
       <p v-else-if="!ready" class="meta">时间线变化后会自动准备音频。</p>
     </section>
@@ -409,14 +491,14 @@ function bitrateLabel(value: number): string {
       <div class="action-row">
         <button
           type="button"
-          class="export-action"
-          :class="primary ? 'is-primary' : 'is-secondary'"
-          :disabled="!ready || locked"
+          class="btn export-action"
+          :class="primary ? 'btn-primary' : ''"
+          :disabled="!ready || locked || saving || encoderSupport !== 'supported'"
           @click="start"
         >
           {{ starting ? '准备导出…' : running ? '导出中…' : '选择保存位置并导出' }}
         </button>
-        <button v-if="running" type="button" class="cancel-action" @click="cancel">取消</button>
+        <button v-if="running" type="button" class="btn cancel-action" @click="cancel">取消</button>
       </div>
       <p v-if="actionHint" class="action-hint">{{ actionHint }}</p>
     </footer>
@@ -425,11 +507,10 @@ function bitrateLabel(value: number): string {
 
 <style scoped>
 .export-panel {
-  box-sizing: border-box;
   display: flex;
   min-height: 100%;
   flex-direction: column;
-  gap: var(--spacing-3);
+  gap: 0;
   padding: var(--spacing-4);
 }
 
@@ -437,16 +518,18 @@ function bitrateLabel(value: number): string {
   display: flex;
   align-items: center;
   gap: var(--spacing-3);
+  padding-bottom: var(--spacing-3);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .head-icon {
   display: inline-flex;
-  width: 36px;
-  height: 36px;
+  width: var(--control-height-md);
+  height: var(--control-height-md);
   flex: none;
   align-items: center;
   justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-2);
   color: var(--color-fg-1);
@@ -481,7 +564,7 @@ function bitrateLabel(value: number): string {
   align-items: center;
   gap: 6px;
   padding: 3px 8px;
-  border: 1px solid color-mix(in srgb, var(--color-border) 50%, transparent);
+  border: 1px solid var(--color-border-subtle);
   border-radius: 999px;
   background-color: color-mix(in srgb, var(--color-bg-2) 70%, transparent);
   color: var(--color-fg-1);
@@ -522,10 +605,14 @@ function bitrateLabel(value: number): string {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-2);
-  padding: var(--spacing-3);
-  border: 1px solid color-mix(in srgb, var(--color-border) 45%, transparent);
-  border-radius: var(--radius-md);
-  background-color: color-mix(in srgb, var(--color-bg-2) 55%, transparent);
+  padding: var(--spacing-3) 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+.card + .card {
+  border-top: 1px solid var(--color-border-subtle);
 }
 
 .card-head {
@@ -557,16 +644,15 @@ function bitrateLabel(value: number): string {
 }
 
 .metric-grid {
-  gap: var(--spacing-2);
+  gap: 0 var(--spacing-3);
 }
 
 .metric {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 7px 9px;
-  border-radius: var(--radius-sm);
-  background-color: color-mix(in srgb, var(--color-bg-0) 55%, transparent);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .metric dt,
@@ -613,6 +699,68 @@ function bitrateLabel(value: number): string {
   gap: var(--spacing-2);
 }
 
+.placement-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.placement-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-0);
+}
+
+.placement-option {
+  position: relative;
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+  color: var(--color-fg-2);
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+
+.placement-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.placement-option.selected {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+}
+
+.placement-option:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.placement-option:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.placement-hint {
+  margin: 0;
+  color: var(--color-fg-2);
+  font-size: var(--text-caption);
+  line-height: 1.5;
+}
+
 .field {
   display: inline-flex;
   align-items: center;
@@ -627,26 +775,8 @@ function bitrateLabel(value: number): string {
 }
 
 .select {
-  min-width: 0;
-  height: 32px;
   flex: 1;
-  padding: 0 var(--spacing-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-1);
-  font: inherit;
   font-size: var(--text-caption);
-  cursor: pointer;
-}
-
-.select:hover:not(:disabled) {
-  background-color: var(--color-bg-3);
-}
-
-.select:disabled {
-  color: var(--color-fg-3);
-  cursor: not-allowed;
 }
 
 .meta {
@@ -673,13 +803,7 @@ function bitrateLabel(value: number): string {
 
 .retry {
   flex: none;
-  padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--color-primary);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .progress-line {
@@ -700,7 +824,7 @@ function bitrateLabel(value: number): string {
   height: 100%;
   border-radius: inherit;
   background-color: var(--color-fg-2);
-  transition: width 120ms ease-out;
+  transition: width var(--duration-fast) var(--ease-standard);
 }
 
 .result-card .progress-fill {
@@ -708,7 +832,7 @@ function bitrateLabel(value: number): string {
 }
 
 .result-card.has-error {
-  border-color: color-mix(in srgb, var(--color-err) 45%, transparent);
+  border-top-color: color-mix(in srgb, var(--color-err) 45%, transparent);
 }
 
 .result-percent {
@@ -768,6 +892,7 @@ function bitrateLabel(value: number): string {
   gap: var(--spacing-2);
   margin-top: auto;
   padding-top: var(--spacing-3);
+  border-top: 1px solid var(--color-border-subtle);
 }
 
 .action-row {
@@ -775,66 +900,19 @@ function bitrateLabel(value: number): string {
   gap: var(--spacing-2);
 }
 
-.export-action,
-.cancel-action {
-  display: inline-flex;
-  height: 40px;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--text-body);
-  cursor: pointer;
-  transition:
-    background-color 120ms ease-out,
-    border-color 120ms ease-out,
-    color 120ms ease-out;
-}
-
 .export-action {
   min-width: 0;
   flex: 2;
+  height: var(--control-height-lg);
   padding: 0 var(--spacing-3);
-  font-weight: 600;
-}
-
-.export-action.is-primary {
-  border: 1px solid transparent;
-  background-color: var(--color-primary);
-  color: var(--color-on-primary);
-}
-
-.export-action.is-primary:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--color-primary) 86%, var(--color-fg-2));
-}
-
-.export-action.is-secondary {
-  border: 1px solid var(--color-border);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-1);
-}
-
-.export-action.is-secondary:hover:not(:disabled) {
-  background-color: var(--color-bg-3);
-}
-
-.export-action:disabled {
-  border-color: color-mix(in srgb, var(--color-border) 45%, transparent);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-3);
-  cursor: not-allowed;
+  border-radius: var(--radius-md);
 }
 
 .cancel-action {
   flex: none;
+  height: var(--control-height-lg);
   padding: 0 var(--spacing-3);
-  border: 1px solid var(--color-border);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-1);
-}
-
-.cancel-action:hover {
-  background-color: var(--color-bg-3);
+  border-radius: var(--radius-md);
 }
 
 .action-hint {

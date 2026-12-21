@@ -69,6 +69,8 @@ const updateCheckDisabled = computed(
     updateState.value.phase === 'downloading',
 )
 
+const showUpdateSection = computed(() => updateState.value?.mode !== 'development')
+
 const updateSourceText = computed(() => {
   const source = updateState.value?.source
   if (source === undefined || source === null) return null
@@ -211,7 +213,7 @@ async function save(): Promise<void> {
   <ModalDialog :open="open" labelled-by="settings-title" @close="emit('close')">
     <header class="head">
       <h2 id="settings-title" class="title">设置</h2>
-      <button type="button" class="icon-button" aria-label="关闭设置" @click="emit('close')">
+      <button type="button" class="icon-button ghost" aria-label="关闭设置" @click="emit('close')">
         <X :size="16" aria-hidden="true" />
       </button>
     </header>
@@ -338,7 +340,7 @@ async function save(): Promise<void> {
         </div>
       </section>
 
-      <section class="section">
+      <section v-if="showUpdateSection" class="section">
         <h3 class="section-title">关于与更新</h3>
         <div class="update-head">
           <div class="update-current">
@@ -346,11 +348,7 @@ async function save(): Promise<void> {
             <span class="update-version">v{{ updateState?.currentVersion ?? '—' }}</span>
           </div>
           <button
-            v-if="
-              updateState !== null &&
-              updateState.mode !== 'development' &&
-              updateState.phase !== 'downloaded'
-            "
+            v-if="updateState !== null && updateState.phase !== 'downloaded'"
             type="button"
             class="button"
             :disabled="updateCheckDisabled"
@@ -380,7 +378,6 @@ async function save(): Promise<void> {
         </div>
 
         <p v-if="updateState === null" class="hint">正在获取版本信息…</p>
-        <p v-else-if="updateState.mode === 'development'" class="hint">当前版本暂不能检查更新。</p>
         <p v-else-if="updateState.phase === 'idle'" class="hint">
           {{
             updateState.mode === 'portable'
@@ -527,7 +524,7 @@ async function save(): Promise<void> {
   align-items: center;
   justify-content: space-between;
   padding: var(--spacing-4);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .title {
@@ -535,24 +532,6 @@ async function save(): Promise<void> {
   font-size: var(--text-title);
   line-height: var(--text-title--line-height);
   font-weight: 600;
-  color: var(--color-fg-1);
-}
-
-.icon-button {
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background-color: transparent;
-  color: var(--color-fg-2);
-  cursor: pointer;
-}
-
-.icon-button:hover {
-  background-color: var(--color-bg-2);
   color: var(--color-fg-1);
 }
 
@@ -601,29 +580,10 @@ async function save(): Promise<void> {
   gap: var(--spacing-2);
 }
 
-.text-button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-fg-2);
-  font-size: var(--text-caption);
-  cursor: pointer;
-}
-
-.text-button:hover:not(:disabled) {
-  color: var(--color-fg-1);
-  text-decoration: underline;
-}
-
-.text-button:disabled {
-  color: var(--color-fg-3);
-  cursor: not-allowed;
-}
-
 .path {
   margin: 0;
   padding: var(--spacing-2) var(--spacing-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-2);
   color: var(--color-fg-1);
@@ -660,16 +620,28 @@ async function save(): Promise<void> {
   align-items: center;
   gap: var(--spacing-1);
   padding: var(--spacing-2) var(--spacing-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   color: var(--color-fg-1);
   font-size: var(--text-body);
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.theme-option:hover {
+  background-color: var(--color-bg-2);
 }
 
 .theme-option:has(input:checked) {
-  border-color: var(--color-fg-1);
+  border-color: var(--color-border-strong);
   background-color: var(--color-bg-2);
+}
+
+.theme-option:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .update-head {
@@ -697,7 +669,7 @@ async function save(): Promise<void> {
   flex-direction: column;
   gap: var(--spacing-2);
   padding: var(--spacing-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-2);
 }
@@ -737,7 +709,7 @@ async function save(): Promise<void> {
   height: 100%;
   border-radius: inherit;
   background-color: var(--color-primary);
-  transition: width 120ms linear;
+  transition: width var(--duration-fast) var(--ease-linear);
 }
 
 .update-meta {
@@ -764,32 +736,6 @@ async function save(): Promise<void> {
   justify-content: flex-end;
   gap: var(--spacing-2);
   padding: var(--spacing-3) var(--spacing-4);
-  border-top: 1px solid var(--color-border);
-}
-
-.button {
-  height: 32px;
-  padding: 0 var(--spacing-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-1);
-  font-size: var(--text-body);
-  cursor: pointer;
-}
-
-.button:hover:not(:disabled) {
-  background-color: var(--color-bg-3);
-}
-
-.button.primary {
-  border-color: transparent;
-  background-color: var(--color-primary);
-  color: var(--color-on-primary);
-}
-
-.button:disabled {
-  color: var(--color-fg-3);
-  cursor: not-allowed;
+  border-top: 1px solid var(--color-border-subtle);
 }
 </style>

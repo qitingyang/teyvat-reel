@@ -1,6 +1,6 @@
 {
   "name": "teyvat-reel",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "main": "./out/main/index.js",
   "private": true,
   "description": "面向《原神》视频素材的本地桌面端创作工具，当前支持角色合集剪辑与导出",

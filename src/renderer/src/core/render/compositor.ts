@@ -7,6 +7,7 @@ import {
   type TimelineSection,
 } from '@shared/domain/composition'
 import { toMediaAssetKey } from '@shared/domain/asset-url'
+import { progressFrame, type ProgressBarPlacement } from '@shared/domain/progress-bar'
 import {
   BACKDROP,
   drawEnteringCard,
@@ -15,6 +16,7 @@ import {
   drawSectionWall,
 } from './draw'
 import { computeLayout, type Layout, type Rect } from './layout'
+import { drawProgressBand } from './progress-bar'
 
 export interface ExportSize {
   width: number
@@ -31,6 +33,8 @@ export interface FrameContext {
   timeline: Timeline
   time: number
   size: ExportSize
+  contentSize: ExportSize
+  progressBarPlacement: ProgressBarPlacement
   cards: Map<string, ImageBitmap | null>
   introFrame: FrameSource | null
   batchFrame: FrameSource | null
@@ -183,7 +187,7 @@ function drawOpening(
   context.restore()
 }
 
-export function renderFrame(
+function renderContentFrame(
   context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   frame: FrameContext,
 ): void {
@@ -251,4 +255,23 @@ export function renderFrame(
   })
 
   context.restore()
+}
+
+export function renderFrame(
+  context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  frame: FrameContext,
+): void {
+  const layout = progressFrame(frame.contentSize, frame.progressBarPlacement)
+
+  context.save()
+  context.translate(layout.content.x, layout.content.y)
+  renderContentFrame(context, {
+    ...frame,
+    size: { width: layout.content.width, height: layout.content.height },
+  })
+  context.restore()
+
+  if (layout.band !== null) {
+    drawProgressBand(context, layout.band, frame.timeline, frame.time)
+  }
 }

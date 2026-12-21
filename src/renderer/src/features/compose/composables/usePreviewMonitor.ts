@@ -7,9 +7,11 @@ import {
   type TimelineSection,
 } from '@shared/domain/composition'
 import { toMediaAssetKey } from '@shared/domain/asset-url'
+import { progressFrame, type ProgressBarPlacement } from '@shared/domain/progress-bar'
 import { loadCardImage } from '@renderer/core/render/cards'
 import { exportSize, locate, renderFrame, type FrameSource } from '@renderer/core/render/compositor'
 import { toDrawableFrame } from '@renderer/core/render/frames'
+import { loadProgressBarFont } from '@renderer/core/render/progress-bar'
 import { createFrameSources, type FrameSources } from '@renderer/core/render/sources'
 import {
   effectivePreviewScale,
@@ -26,11 +28,19 @@ interface PreviewMonitorOptions {
   timelineRevision: Readonly<Ref<number>>
   playheadSeconds: Readonly<Ref<number>>
   previewQuality: Readonly<Ref<PreviewQualityScale>>
+  progressBarPlacement: Readonly<Ref<ProgressBarPlacement>>
   canvas: Readonly<Ref<HTMLCanvasElement | null>>
 }
 
 export function usePreviewMonitor(options: PreviewMonitorOptions) {
-  const { timeline, timelineRevision, playheadSeconds, previewQuality, canvas } = options
+  const {
+    timeline,
+    timelineRevision,
+    playheadSeconds,
+    previewQuality,
+    progressBarPlacement,
+    canvas,
+  } = options
   const monitorBusy = ref(false)
   const monitorError = ref<string | null>(null)
   const cards = new Map<string, ImageBitmap | null>()
@@ -50,11 +60,16 @@ export function usePreviewMonitor(options: PreviewMonitorOptions) {
   let latestRenderVersion = 0
 
   const wallSize = computed(() => exportSize(timeline.value))
+  const frameLayout = computed(() => progressFrame(wallSize.value, progressBarPlacement.value))
+  const frameSize = computed(() => ({
+    width: frameLayout.value.width,
+    height: frameLayout.value.height,
+  }))
   const previewScale = computed(() =>
-    effectivePreviewScale(wallSize.value.width, wallSize.value.height, previewQuality.value),
+    effectivePreviewScale(frameSize.value.width, frameSize.value.height, previewQuality.value),
   )
   const previewSize = computed(() =>
-    previewRenderSize(wallSize.value.width, wallSize.value.height, previewScale.value),
+    previewRenderSize(frameSize.value.width, frameSize.value.height, previewScale.value),
   )
 
   const previewLocation = computed(() => {
@@ -70,14 +85,14 @@ export function usePreviewMonitor(options: PreviewMonitorOptions) {
   const previewBatch = computed<TimelineBatch | null>(() => previewLocation.value?.batch ?? null)
   const previewOpeningWall = computed(() => (previewOpening.value ? timeline.value.opening : null))
   const previewTitle = computed(() => {
-    if (previewOpeningWall.value !== null) return '旅行者卡片'
+    if (previewOpeningWall.value !== null) return '旅行者名片'
     const section = previewSection.value
     if (section === null) return '角色批次'
     if (previewIntro.value) return `${section.element}元素转场`
     return previewBatch.value?.character ?? '角色批次'
   })
   const headStatus = computed(() => {
-    if (previewOpeningWall.value !== null) return '开场 · 旅行者卡片'
+    if (previewOpeningWall.value !== null) return '开场 · 旅行者名片'
     const section = previewSection.value
     if (section === null) return '正在准备时间线'
     return `${section.element} · ${previewIntro.value ? '元素转场' : previewTitle.value}`
@@ -254,7 +269,8 @@ export function usePreviewMonitor(options: PreviewMonitorOptions) {
   async function renderMonitor(time: number, version: number): Promise<void> {
     const currentCanvas = canvas.value
     const currentTimeline = timeline.value
-    const size = wallSize.value
+    const contentSize = wallSize.value
+    const outputSize = frameSize.value
     const preview = previewSize.value
     const scale = previewScale.value
     if (currentCanvas === null) return
@@ -277,6 +293,7 @@ export function usePreviewMonitor(options: PreviewMonitorOptions) {
     context.setTransform(scale, 0, 0, scale, 0, 0)
 
     try {
+      if (progressBarPlacement.value !== 'off') await loadProgressBarFont()
       const location = locate(currentTimeline, time)
       if (monitorSources === null || time + 1e-6 < lastRenderTime) {
         disposeMonitorSources()
@@ -293,7 +310,9 @@ export function usePreviewMonitor(options: PreviewMonitorOptions) {
       renderFrame(context, {
         timeline: currentTimeline,
         time,
-        size,
+        size: outputSize,
+        contentSize,
+        progressBarPlacement: progressBarPlacement.value,
         cards,
         introFrame,
         batchFrame,
@@ -323,7 +342,7 @@ export function usePreviewMonitor(options: PreviewMonitorOptions) {
   watch(playheadSeconds, requestMonitorRender)
   watch(wallSize, requestMonitorRender)
 
-  watch(previewQuality, () => {
+  watch([previewQuality, progressBarPlacement], () => {
     closeCards()
     clearFinishedFrames()
     disposeMonitorSources()
@@ -343,6 +362,7 @@ export function usePreviewMonitor(options: PreviewMonitorOptions) {
 
   return {
     wallSize,
+    frameSize,
     previewSection,
     headStatus,
     headMeta,

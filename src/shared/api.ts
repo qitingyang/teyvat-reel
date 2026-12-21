@@ -1,5 +1,5 @@
 import type { CharacterElement, LibrarySnapshot } from './domain/library'
-import type { Project, ProjectSummary } from './domain/project'
+import type { CardImageExtension, Project, ProjectSummary } from './domain/project'
 import type { Settings, SettingsSnapshot } from './domain/settings'
 import type { UpdateState } from './domain/update'
 
@@ -28,6 +28,8 @@ export const API_CHANNELS = {
     read: 'projects:read',
     write: 'projects:write',
     selectCard: 'projects:select-card',
+    saveCroppedCard: 'projects:save-cropped-card',
+    removeUnusedCard: 'projects:remove-unused-card',
   },
   export: {
     begin: 'export:begin',
@@ -80,6 +82,8 @@ export interface Api {
     read(id: string): Promise<Project>
     write(id: string, project: Project): Promise<Project>
     selectCard(id: string): Promise<string | null>
+    saveCroppedCard(id: string, extension: CardImageExtension, data: Uint8Array): Promise<string>
+    removeUnusedCard(id: string, fileName: string): Promise<void>
   }
   export: {
     begin(): Promise<string | null>

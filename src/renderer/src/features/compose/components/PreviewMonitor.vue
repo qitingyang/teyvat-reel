@@ -8,6 +8,7 @@ import { formatSeconds } from '../model/format'
 
 const props = defineProps<{
   wallSize: { width: number; height: number }
+  frameSize: { width: number; height: number }
   previewSection: TimelineSection | null
   playbackState: PlaybackState
   monitorBusy: boolean
@@ -47,7 +48,12 @@ defineExpose({ canvas })
     <div class="monitor-frame">
       <div class="monitor-bar">
         <span>画面预览</span>
-        <span>画面 {{ wallSize.width }}×{{ wallSize.height }}</span>
+        <span class="monitor-size">
+          画面 {{ wallSize.width }}×{{ wallSize.height }}
+          <template v-if="frameSize.height !== wallSize.height">
+            · 成片 {{ frameSize.width }}×{{ frameSize.height }}
+          </template>
+        </span>
       </div>
       <div class="screen" :class="previewSection ? elementClass(previewSection.element) : ''">
         <canvas ref="canvas" class="screen-canvas" aria-label="预览画面"></canvas>
@@ -61,7 +67,7 @@ defineExpose({ canvas })
           </div>
           <button
             type="button"
-            class="transport-button"
+            class="icon-button transport-button"
             aria-label="回到起点"
             title="回到起点（Home）"
             @click="resetPlayhead"
@@ -71,7 +77,7 @@ defineExpose({ canvas })
         </div>
         <button
           type="button"
-          class="transport-button transport-play"
+          class="icon-button transport-button transport-play"
           :disabled="!playbackReady"
           :aria-label="playing ? '暂停' : '播放'"
           :title="playing ? '暂停（空格）' : playbackReady ? '播放（空格）' : playbackHint"
@@ -121,7 +127,7 @@ defineExpose({ canvas })
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background: var(--color-bg-1);
 }
@@ -132,13 +138,19 @@ defineExpose({ canvas })
   justify-content: space-between;
   gap: var(--spacing-2);
   padding: 5px 8px;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-bg-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-1);
   color: var(--color-fg-2);
   font-family: var(--font-mono);
   font-size: 10px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.monitor-size {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .screen {
@@ -151,12 +163,12 @@ defineExpose({ canvas })
   width: 100%;
   padding: 0;
   overflow: hidden;
-  background-color: var(--color-bg-2);
+  background-color: var(--color-bg-0);
   background-image:
-    linear-gradient(45deg, var(--color-bg-3) 25%, transparent 25%),
-    linear-gradient(-45deg, var(--color-bg-3) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, var(--color-bg-3) 75%),
-    linear-gradient(-45deg, transparent 75%, var(--color-bg-3) 75%);
+    linear-gradient(45deg, var(--color-bg-1) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--color-bg-1) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--color-bg-1) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--color-bg-1) 75%);
   background-position:
     0 0,
     0 8px,
@@ -171,7 +183,7 @@ defineExpose({ canvas })
   height: auto;
   max-width: 100%;
   max-height: 100%;
-  box-shadow: 0 0 0 1px var(--color-border);
+  box-shadow: 0 0 0 1px var(--color-border-subtle);
 }
 
 .transport {
@@ -182,7 +194,7 @@ defineExpose({ canvas })
   flex: none;
   min-height: 42px;
   padding: 5px 8px;
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--color-border-subtle);
   background: var(--color-bg-0);
 }
 
@@ -213,43 +225,27 @@ defineExpose({ canvas })
 }
 
 .transport-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-2);
-  color: var(--color-fg-2);
-  cursor: pointer;
-  transition:
-    background-color 120ms ease-out,
-    color 120ms ease-out;
-}
-
-.transport-button:hover:not(:disabled) {
-  background: var(--color-bg-3);
-  color: var(--color-fg-1);
+  border-color: var(--color-border-strong);
 }
 
 .transport-play {
-  width: 34px;
-  height: 34px;
+  width: var(--control-height-md);
+  height: var(--control-height-md);
   border-color: var(--color-primary);
-  background: var(--color-primary);
+  background-color: var(--color-primary);
   color: var(--color-on-primary);
 }
 
 .transport-play:hover:not(:disabled) {
-  background: var(--color-fg-1);
-  color: var(--color-bg-0);
+  border-color: var(--color-primary-hover);
+  background-color: var(--color-primary-hover);
+  color: var(--color-on-primary);
 }
 
-.transport-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.transport-play:disabled {
+  border-color: var(--color-border-subtle);
+  background-color: var(--color-bg-2);
+  color: var(--color-fg-disabled);
 }
 
 .timecode {

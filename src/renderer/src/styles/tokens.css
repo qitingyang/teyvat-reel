@@ -1,12 +1,15 @@
 @theme {
-  --color-bg-0: #18181a;
-  --color-bg-1: #1f2021;
-  --color-bg-2: #292a2b;
-  --color-bg-3: #353638;
-  --color-border: #6e7175;
-  --color-fg-1: #e4e7ed;
-  --color-fg-2: #a0a3a8;
-  --color-fg-3: #56585c;
+  --color-bg-0: #111315;
+  --color-bg-1: #17191c;
+  --color-bg-2: #1f2225;
+  --color-bg-3: #282c31;
+  --color-border-subtle: #2b3035;
+  --color-border: #3a4148;
+  --color-border-strong: #69717b;
+  --color-fg-1: #e6e8eb;
+  --color-fg-2: #b0b6bd;
+  --color-fg-3: #858d97;
+  --color-fg-disabled: #5d656e;
 
   --color-el-anemo: #169e75;
   --color-el-anemo-tint: #185744;
@@ -25,20 +28,25 @@
   --color-el-other: #a0a3a8;
   --color-el-other-tint: #353638;
 
-  --color-ok: #3d9c6c;
-  --color-warn: #b28332;
-  --color-err: #ff4538;
-  --color-primary: #e1e4eb;
-  --color-on-primary: #18181a;
+  --color-ok: #57b783;
+  --color-warn: #d7a650;
+  --color-err: #ff7166;
+  --color-primary: #e6e8eb;
+  --color-primary-hover: #f3f4f6;
+  --color-on-primary: #111315;
+  --color-on-danger: #1b0d0c;
+  --color-focus: #9ab7ff;
+  --color-backdrop: rgb(0 0 0 / 62%);
 
   --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
 
   --spacing-1: 4px;
   --spacing-2: 8px;
   --spacing-3: 12px;
   --spacing-4: 16px;
+  --spacing-5: 20px;
   --spacing-6: 24px;
   --spacing-8: 32px;
 
@@ -50,6 +58,16 @@
   --text-heading--line-height: 1.5;
   --text-title: 20px;
   --text-title--line-height: 1.4;
+
+  --control-height-sm: 28px;
+  --control-height-md: 32px;
+  --control-height-lg: 36px;
+
+  --duration-fast: 120ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-linear: linear;
+
+  --shadow-overlay: 0 18px 48px rgb(0 0 0 / 46%);
 
   --font-sans:
     'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui,

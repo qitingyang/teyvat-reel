@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import type { CardCropPayload } from '@shared/domain/card-crop'
 import { clampGap } from '@shared/domain/composition'
 import type { Project, ProjectSummary } from '@shared/domain/project'
 import type { BgmSelection } from '@renderer/core/audio/tracks'
@@ -8,7 +9,7 @@ import { errorMessage } from '../errors'
 type View = 'home' | 'project'
 export type CenterTab = 'timeline' | 'travelers' | 'order'
 
-interface SavedProject {
+export interface SavedProject {
   previous: Project | null
   saved: Project
 }
@@ -16,6 +17,21 @@ interface SavedProject {
 /** Vue 代理对象无法通过 IPC 桥，必须解包成普通对象。 */
 function plain<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
+}
+
+/** 名单里被移除的旅行者，其名片与名片原图不再有人引用。 */
+function releasedCardNames(
+  previous: Project | null,
+  next: Project,
+): Array<string | null | undefined> {
+  if (previous === null) return []
+  const remaining = new Set(next.travelers.map((traveler) => traveler.id))
+  const names: Array<string | null | undefined> = []
+  for (const traveler of previous.travelers) {
+    if (remaining.has(traveler.id)) continue
+    names.push(traveler.card, traveler.cardSource)
+  }
+  return names
 }
 
 export function useProjectSession(options: { onGapReflow: (gap: number) => void }) {
@@ -41,6 +57,19 @@ export function useProjectSession(options: { onGapReflow: (gap: number) => void 
 
   function setError(message: string | null): void {
     projectError.value = message
+  }
+
+  async function removeUnusedCards(
+    id: string,
+    fileNames: Array<string | null | undefined>,
+  ): Promise<void> {
+    const names = new Set(fileNames.filter((name): name is string => Boolean(name)))
+    const results = await Promise.allSettled(
+      [...names].map((fileName) => api.projects.removeUnusedCard(id, fileName)),
+    )
+    if (results.some((result) => result.status === 'rejected')) {
+      projectError.value = '有旧图片没能清理，可以稍后重试，或手动删除项目文件夹里的多余图片。'
+    }
   }
 
   async function refreshProjects(): Promise<void> {
@@ -126,6 +155,7 @@ export function useProjectSession(options: { onGapReflow: (gap: number) => void 
     projectError.value = null
     try {
       const saved = await writeProjectQueued(id, project)
+      await removeUnusedCards(id, releasedCardNames(previous, saved))
       if (currentProjectId.value !== id) return null
       currentProject.value = saved
       return { previous, saved }
@@ -137,25 +167,82 @@ export function useProjectSession(options: { onGapReflow: (gap: number) => void 
     }
   }
 
-  async function pickCard(travelerId: string): Promise<boolean> {
+  async function pickCard(travelerId: string): Promise<SavedProject | null> {
     const id = currentProjectId.value
     const project = currentProject.value
-    if (id === null || project === null) return false
+    if (id === null || project === null) return null
+    const previousTraveler = project.travelers.find((traveler) => traveler.id === travelerId)
     busy.value = true
     projectError.value = null
+    let selectedFileName: string | null = null
     try {
       const fileName = await api.projects.selectCard(id)
-      if (fileName === null) return false
+      if (fileName === null) return null
+      selectedFileName = fileName
       const travelers = project.travelers.map((traveler) =>
-        traveler.id === travelerId ? { ...traveler, card: fileName } : traveler,
+        traveler.id === travelerId
+          ? {
+              ...traveler,
+              card: fileName,
+              cardSource: undefined,
+              cardCrop: undefined,
+            }
+          : traveler,
       )
       const saved = await writeProjectQueued(id, { ...project, travelers })
-      if (currentProjectId.value !== id) return false
+      await removeUnusedCards(id, [previousTraveler?.card, previousTraveler?.cardSource])
+      if (currentProjectId.value !== id) return null
       currentProject.value = saved
-      return true
+      return { previous: project, saved }
     } catch (cause) {
+      if (selectedFileName !== null) await removeUnusedCards(id, [selectedFileName])
       projectError.value = errorMessage(cause)
-      return false
+      return null
+    } finally {
+      busy.value = false
+    }
+  }
+
+  async function applyCardCrop(
+    travelerId: string,
+    payload: CardCropPayload,
+  ): Promise<SavedProject | null> {
+    const id = currentProjectId.value
+    const project = currentProject.value
+    if (id === null || project === null || busy.value) return null
+    const previousTraveler = project.travelers.find((traveler) => traveler.id === travelerId)
+    if (
+      previousTraveler === undefined ||
+      previousTraveler.card === null ||
+      (previousTraveler.cardSource ?? previousTraveler.card) !== payload.sourceName
+    ) {
+      return null
+    }
+
+    busy.value = true
+    projectError.value = null
+    let savedFileName: string | null = null
+    try {
+      savedFileName = await api.projects.saveCroppedCard(id, payload.extension, payload.data)
+      const travelers = project.travelers.map((traveler) =>
+        traveler.id === travelerId
+          ? {
+              ...traveler,
+              card: savedFileName,
+              cardSource: payload.sourceName,
+              cardCrop: payload.crop,
+            }
+          : traveler,
+      )
+      const saved = await writeProjectQueued(id, { ...project, travelers })
+      await removeUnusedCards(id, [previousTraveler.card])
+      if (currentProjectId.value !== id) return null
+      currentProject.value = saved
+      return { previous: project, saved }
+    } catch (cause) {
+      if (savedFileName !== null) await removeUnusedCards(id, [savedFileName])
+      projectError.value = errorMessage(cause)
+      return null
     } finally {
       busy.value = false
     }
@@ -244,11 +331,6 @@ export function useProjectSession(options: { onGapReflow: (gap: number) => void 
     projectError.value = null
   }
 
-  function editProjectSettings(): void {
-    centerTab.value = 'travelers'
-    projectError.value = null
-  }
-
   return {
     view,
     projects,
@@ -269,11 +351,11 @@ export function useProjectSession(options: { onGapReflow: (gap: number) => void 
     removeProject,
     saveProject,
     pickCard,
+    applyCardCrop,
     saveBgmChange,
     handleGapChange,
     flushGapSave,
     awaitPendingWrites,
     leaveProject,
-    editProjectSettings,
   }
 }

@@ -16,6 +16,7 @@ const H264_LEVELS = [
   { maxFrameMbs: 8192, ceiling: 245_760, idc: 0x28, name: '4.0' },
   { maxFrameMbs: 8704, ceiling: 522_240, idc: 0x2a, name: '4.2' },
   { maxFrameMbs: 36_864, ceiling: 983_040, idc: 0x33, name: '5.1' },
+  { maxFrameMbs: 36_864, ceiling: 2_073_600, idc: 0x34, name: '5.2' },
 ] as const
 
 export const MAX_ENCODE_QUEUE = 8
@@ -101,10 +102,17 @@ export function videoEncoderConfig(options: VideoExportOptions): VideoEncoderCon
   }
 }
 
+export async function isVideoEncoderConfigSupported(options: VideoExportOptions): Promise<boolean> {
+  try {
+    const support = await VideoEncoder.isConfigSupported(videoEncoderConfig(options))
+    return support.supported === true
+  } catch {
+    return false
+  }
+}
+
 async function assertVideoConfigSupported(options: VideoExportOptions): Promise<void> {
-  const config = videoEncoderConfig(options)
-  const support = await VideoEncoder.isConfigSupported(config)
-  if (!support.supported) {
+  if (!(await isVideoEncoderConfigSupported(options))) {
     throw new Error('这台电脑不支持所选导出规格，无法导出。请降低分辨率或帧率后重试。')
   }
 }

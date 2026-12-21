@@ -80,7 +80,7 @@ function onPointerDown(event: PointerEvent): void {
       >
         <template v-if="item.kind === 'opening'">
           <span class="intro-body">
-            <strong>开场 · 旅行者卡片</strong>
+            <strong>开场 · 旅行者名片</strong>
             <span v-if="itemWidth(item) >= 96">{{ item.meta }}</span>
           </span>
         </template>
@@ -117,7 +117,7 @@ function onPointerDown(event: PointerEvent): void {
 .track {
   display: grid;
   grid-template-columns: 128px 1fr;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .track:last-of-type {
@@ -132,7 +132,7 @@ function onPointerDown(event: PointerEvent): void {
   align-items: center;
   gap: 6px;
   padding: 0 var(--spacing-2);
-  border-right: 1px solid var(--color-border);
+  border-right: 1px solid var(--color-border-subtle);
   background: var(--color-bg-1);
 }
 
@@ -169,7 +169,7 @@ function onPointerDown(event: PointerEvent): void {
   align-items: center;
   gap: 4px;
   padding: 1px 4px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-sm);
   color: var(--color-fg-2);
   font-size: 11px;
@@ -200,7 +200,7 @@ function onPointerDown(event: PointerEvent): void {
       to right,
       transparent 0,
       transparent calc(var(--grid-step) - 1px),
-      color-mix(in srgb, var(--color-fg-3) 18%, transparent) var(--grid-step)
+      color-mix(in srgb, var(--color-fg-3) 12%, transparent) var(--grid-step)
     ),
     var(--color-bg-0);
 }

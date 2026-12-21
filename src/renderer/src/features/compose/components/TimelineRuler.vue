@@ -17,6 +17,9 @@ function onPointerDown(event: PointerEvent): void {
 
 <template>
   <div class="ruler" :style="{ width: `${width}px` }" @pointerdown="onPointerDown">
+    <div class="ruler-corner" @pointerdown.stop>
+      <slot name="controls" />
+    </div>
     <span
       v-for="tick in ticks"
       :key="tick.second"
@@ -43,21 +46,22 @@ function onPointerDown(event: PointerEvent): void {
   cursor: crosshair;
   touch-action: none;
   user-select: none;
-  background: linear-gradient(to bottom, var(--color-bg-1), var(--color-bg-2));
-  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-1);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 
-.ruler::before {
-  content: '';
+.ruler-corner {
   position: sticky;
   left: 0;
-  z-index: 2;
-  display: block;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 128px;
   height: 100%;
   margin-left: -128px;
   background: var(--color-bg-1);
-  border-right: 1px solid var(--color-border);
+  border-right: 1px solid var(--color-border-subtle);
 }
 
 .tick {

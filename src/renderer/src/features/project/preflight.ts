@@ -12,6 +12,7 @@ interface MissingCharacter {
 }
 
 interface PreflightResult {
+  missingCards: Traveler[]
   incompleteTravelers: Traveler[]
   missingCharacters: MissingCharacter[]
   emptySlots: number
@@ -52,6 +53,7 @@ export function preflight(
   project: Project,
   library: Pick<LibrarySnapshot, 'clips' | 'custom'>,
 ): PreflightResult {
+  const missingCards = project.travelers.filter((traveler) => traveler.card === null)
   const incompleteTravelers = project.travelers.filter(
     (traveler) => missingPicks(traveler).length > 0,
   )
@@ -98,6 +100,7 @@ export function preflight(
   }
 
   return {
+    missingCards,
     incompleteTravelers,
     missingCharacters,
     emptySlots: layoutCapacity(project.layout) - project.travelers.length,
@@ -107,6 +110,7 @@ export function preflight(
 export function hasPreflightProblems(result: PreflightResult): boolean {
   return (
     result.emptySlots > 0 ||
+    result.missingCards.length > 0 ||
     result.incompleteTravelers.length > 0 ||
     result.missingCharacters.length > 0
   )
@@ -117,6 +121,11 @@ export function formatPreflightError(result: PreflightResult): string {
 
   if (result.emptySlots > 0) {
     parts.push(`还有 ${result.emptySlots} 个空位未填写`)
+  }
+
+  if (result.missingCards.length > 0) {
+    const names = result.missingCards.map((traveler) => traveler.name).join('、')
+    parts.push(`有 ${result.missingCards.length} 位旅行者还没有选择名片：${names}`)
   }
 
   if (result.incompleteTravelers.length > 0) {

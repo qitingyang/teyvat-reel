@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { Maximize2, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import type { Timeline } from '@shared/domain/composition'
+import type { ProgressBarPlacement } from '@shared/domain/progress-bar'
 import type { NormalizeResult } from '@renderer/core/audio/mix'
 import { envelopeToBars, envelopeToLoopingBars } from '@renderer/core/audio/peaks'
 import type { BgmSelection } from '@renderer/core/audio/tracks'
@@ -24,6 +26,7 @@ const props = withDefaults(
     audio?: NormalizeResult | null
     audioBusy?: boolean
     audioError?: string | null
+    progressBarPlacement?: ProgressBarPlacement
     busy?: boolean
   }>(),
   {
@@ -33,11 +36,11 @@ const props = withDefaults(
     audio: null,
     audioBusy: false,
     audioError: null,
+    progressBarPlacement: 'off',
     busy: false,
   },
 )
 const emit = defineEmits<{
-  edit: []
   'gap-change': [gap: number]
 }>()
 
@@ -94,6 +97,7 @@ const {
 
 const {
   wallSize,
+  frameSize,
   previewSection,
   headStatus,
   headMeta,
@@ -106,6 +110,7 @@ const {
   timelineRevision: computed(() => props.timelineRevision),
   playheadSeconds,
   previewQuality,
+  progressBarPlacement: computed(() => props.progressBarPlacement),
   canvas: previewCanvas,
 })
 
@@ -176,14 +181,12 @@ watch(
       :gap="sourceTimeline.gap"
       :busy="busy"
       @gap-change="emit('gap-change', $event)"
-      @zoom="zoom"
-      @fit="fitTimeline"
-      @edit="emit('edit')"
     />
 
     <PreviewMonitor
       ref="previewMonitorRef"
       :wall-size="wallSize"
+      :frame-size="frameSize"
       :preview-section="previewSection"
       :playback-state="playbackState"
       :monitor-busy="monitorBusy"
@@ -215,7 +218,39 @@ watch(
           :pixels-per-second="pixelsPerSecond"
           :playhead-seconds="playheadSeconds"
           @seek-start="beginSeek"
-        />
+        >
+          <template #controls>
+            <div class="zoom-controls" role="group" aria-label="时间线缩放">
+              <button
+                type="button"
+                class="icon-button"
+                aria-label="缩小时间线"
+                title="缩小"
+                @click="zoom(-8)"
+              >
+                <ZoomOut :size="14" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="icon-button"
+                aria-label="时间线适配宽度"
+                title="适配宽度"
+                @click="fitTimeline"
+              >
+                <Maximize2 :size="13" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="icon-button"
+                aria-label="放大时间线"
+                title="放大"
+                @click="zoom(8)"
+              >
+                <ZoomIn :size="14" aria-hidden="true" />
+              </button>
+            </div>
+          </template>
+        </TimelineRuler>
 
         <div class="tracks">
           <TimelineTrackRow
@@ -247,7 +282,7 @@ watch(
   gap: var(--spacing-2);
   overflow: hidden;
   isolation: isolate;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-lg);
   background: var(--color-bg-1);
   padding: var(--spacing-3);
@@ -260,14 +295,9 @@ watch(
   padding-bottom: 16px;
   overflow: auto;
   isolation: isolate;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background: var(--color-bg-0);
-}
-
-.viewport:focus-visible {
-  outline: 2px solid var(--color-fg-1);
-  outline-offset: 2px;
 }
 
 .viewport.scrubbing {
@@ -287,6 +317,12 @@ watch(
 .tracks {
   position: relative;
   z-index: 1;
+}
+
+.zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .multitrack.dense :deep(.clip-label),

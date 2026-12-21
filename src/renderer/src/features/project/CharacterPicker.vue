@@ -266,7 +266,7 @@ watch(
       </div>
 
       <div class="popup-footer">
-        <button type="button" class="footer-btn" :disabled="modelValue === ''" @click="clear">
+        <button type="button" class="text-button" :disabled="modelValue === ''" @click="clear">
           清除选择
         </button>
         <span class="count">{{ resultCount }} 个角色</span>
@@ -284,22 +284,25 @@ watch(
 
 .control {
   width: 100%;
-  height: 32px;
+  height: var(--control-height-md);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--spacing-2);
   padding: 0 var(--spacing-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
   background-color: var(--color-bg-2);
   color: var(--color-fg-1);
   font-size: var(--text-body);
   cursor: pointer;
-  transition: background-color 120ms ease-out;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
 }
 
 .control:hover:not(:disabled) {
+  border-color: var(--color-fg-3);
   background-color: var(--color-bg-3);
 }
 
@@ -332,7 +335,7 @@ watch(
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-1);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+  box-shadow: var(--shadow-overlay);
 }
 
 .search-row {
@@ -340,7 +343,11 @@ watch(
   align-items: center;
   gap: var(--spacing-2);
   padding: var(--spacing-2) var(--spacing-3);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.search-row:focus-within {
+  box-shadow: inset 0 -2px 0 var(--color-focus);
 }
 
 .search-icon {
@@ -358,7 +365,7 @@ watch(
   font-size: var(--text-body);
 }
 
-.search:focus {
+.search:focus-visible {
   outline: none;
 }
 
@@ -397,7 +404,7 @@ watch(
   display: flex;
   flex-direction: column;
   gap: var(--spacing-1);
-  border-right: 1px solid var(--color-border);
+  border-right: 1px solid var(--color-border-subtle);
   overflow-y: auto;
 }
 
@@ -531,25 +538,7 @@ watch(
   justify-content: space-between;
   gap: var(--spacing-2);
   padding: var(--spacing-2) var(--spacing-3);
-  border-top: 1px solid var(--color-border);
-}
-
-.footer-btn {
-  padding: 0;
-  border: 0;
-  background-color: transparent;
-  color: var(--color-fg-2);
-  font-size: var(--text-caption);
-  cursor: pointer;
-}
-
-.footer-btn:hover:not(:disabled) {
-  color: var(--color-fg-1);
-}
-
-.footer-btn:disabled {
-  color: var(--color-fg-3);
-  cursor: not-allowed;
+  border-top: 1px solid var(--color-border-subtle);
 }
 
 .count {

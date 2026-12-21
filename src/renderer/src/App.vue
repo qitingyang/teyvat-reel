@@ -4,7 +4,11 @@ import { ArrowLeft, ListOrdered, Scissors, UsersRound } from 'lucide-vue-next'
 import AppShell from './app/components/AppShell.vue'
 import { useAudioPreview } from './app/composables/useAudioPreview'
 import { useLibrary } from './app/composables/useLibrary'
-import { useProjectSession, type CenterTab } from './app/composables/useProjectSession'
+import {
+  useProjectSession,
+  type CenterTab,
+  type SavedProject,
+} from './app/composables/useProjectSession'
 import { useSettings } from './app/composables/useSettings'
 import { useTimelineSession } from './app/composables/useTimelineSession'
 import { errorMessage } from './app/errors'
@@ -22,8 +26,10 @@ import {
   preflight,
 } from '@renderer/features/project/preflight'
 import SettingsDialog from '@renderer/features/settings/SettingsDialog.vue'
+import type { CardCropPayload } from '@shared/domain/card-crop'
 import type { ClipRef, LibrarySnapshot } from '@shared/domain/library'
 import type { Project } from '@shared/domain/project'
+import type { ProgressBarPlacement } from '@shared/domain/progress-bar'
 import type { SettingsSnapshot } from '@shared/domain/settings'
 
 let reflowGap: (gap: number) => void = () => undefined
@@ -39,6 +45,7 @@ reflowGap = (gap) => timelineState.reflowGap(gap)
 const audioState = useAudioPreview(
   () => timelineState.timeline.value,
   () => projectState.bgmSelection.value,
+  () => libraryState.library.value,
 )
 
 const {
@@ -61,12 +68,12 @@ const {
   removeProject,
   saveProject: saveProjectState,
   pickCard: pickCardState,
+  applyCardCrop: applyCardCropState,
   saveBgmChange,
   handleGapChange,
   flushGapSave,
   awaitPendingWrites,
   leaveProject,
-  editProjectSettings,
 } = projectState
 
 const {
@@ -89,15 +96,8 @@ const {
 } = libraryState
 
 const { timeline, timelineRevision, clear: clearTimeline, reuse: reuseTimeline } = timelineState
-const {
-  normalizedAudio,
-  audioBusy,
-  audioError,
-  audioProgress,
-  prepareAudio,
-  refreshAudioPreview,
-  resetAudioPreview,
-} = audioState
+const { normalizedAudio, audioBusy, audioError, audioProgress, prepareAudio, resetAudioPreview } =
+  audioState
 
 const customLibraryOpen = ref(false)
 let pendingProjectRefresh = false
@@ -153,23 +153,41 @@ const primaryAction = computed<PrimaryAction | null>(() => {
 
 function clearTimelineState(): void {
   clearTimeline()
+}
+
+function clearPreviewState(): void {
+  clearTimeline()
   resetAudioPreview()
 }
 
 function rebuildTimeline(): void {
   if (clipCatalog.value === null) return
   if (timelineState.build() !== 'built') {
-    clearTimelineState()
+    clearPreviewState()
     return
   }
-  resetAudioPreview()
   prepareAudio()
+}
+
+function applySavedProject(saved: SavedProject): void {
+  if (exporting.value) {
+    pendingProjectRefresh = true
+    return
+  }
+  const reuse = reuseTimeline(saved.previous, saved.saved)
+  if (reuse.reused) {
+    if (reuse.audioChanged) prepareAudio()
+    return
+  }
+  if (reuse.audioChanged) clearPreviewState()
+  else clearTimelineState()
+  if (centerTab.value === 'timeline') ensureTimeline()
 }
 
 function flushPendingProjectRefresh(): void {
   if (!pendingProjectRefresh || customLibraryOpen.value || exporting.value) return
   pendingProjectRefresh = false
-  clearTimelineState()
+  clearPreviewState()
   if (
     view.value === 'project' &&
     currentProject.value !== null &&
@@ -224,7 +242,7 @@ function ensureTimeline(): void {
 }
 
 async function openProject(id: string): Promise<void> {
-  clearTimelineState()
+  clearPreviewState()
   const project = await openProjectState(id)
   if (project === null) return
   await selectDefaultBgmIfMissing()
@@ -234,35 +252,25 @@ async function openProject(id: string): Promise<void> {
 async function handleSaveProject(project: Project): Promise<void> {
   const saved = await saveProjectState(project)
   if (saved === null) return
-  const reuse = reuseTimeline(saved.previous, saved.saved)
-  if (reuse.reused) {
-    if (reuse.orderChanged) refreshAudioPreview()
-    return
-  }
-  if (exporting.value) {
-    pendingProjectRefresh = true
-    return
-  }
-  clearTimelineState()
-  if (centerTab.value === 'timeline') ensureTimeline()
+  applySavedProject(saved)
 }
 
 async function pickCard(travelerId: string): Promise<void> {
-  const changed = await pickCardState(travelerId)
-  if (!changed) return
-  if (exporting.value) {
-    pendingProjectRefresh = true
-    return
-  }
-  clearTimelineState()
-  if (centerTab.value === 'timeline') ensureTimeline()
+  const saved = await pickCardState(travelerId)
+  if (saved === null) return
+  applySavedProject(saved)
+}
+
+async function applyCardCrop(travelerId: string, payload: CardCropPayload): Promise<void> {
+  const saved = await applyCardCropState(travelerId, payload)
+  if (saved === null) return
+  applySavedProject(saved)
 }
 
 async function changeBgm(fileName: string | null): Promise<void> {
   const project = currentProject.value
   if (project === null || project.bgm === fileName) return
   if (!(await saveBgmChange({ bgm: fileName }))) return
-  resetAudioPreview()
   prepareAudio()
 }
 
@@ -270,8 +278,20 @@ async function changeBgmGain(value: number): Promise<void> {
   const project = currentProject.value
   if (project === null || project.bgmGainDb === value) return
   if (!(await saveBgmChange({ bgmGainDb: value }))) return
-  resetAudioPreview()
   prepareAudio()
+}
+
+async function changeProgressBarPlacement(placement: ProgressBarPlacement): Promise<void> {
+  const project = currentProject.value
+  if (
+    project === null ||
+    project.progressBarPlacement === placement ||
+    busy.value ||
+    exporting.value
+  ) {
+    return
+  }
+  await saveProjectState({ ...project, progressBarPlacement: placement })
 }
 
 const bgmFileSignature = computed(() => {
@@ -297,7 +317,6 @@ async function selectDefaultBgmIfMissing(): Promise<void> {
   if (fileName === undefined) return
   const projectId = currentProjectId.value
   if (!(await saveBgmChange({ bgm: fileName })) || currentProjectId.value !== projectId) return
-  resetAudioPreview()
   prepareAudio()
 }
 
@@ -313,7 +332,7 @@ async function selectFolder(): Promise<void> {
     const result = await selectLibraryFolder()
     if (result === null) return
     applySettingsSnapshot(result.settings)
-    clearTimelineState()
+    clearPreviewState()
     if (
       view.value === 'project' &&
       centerTab.value === 'timeline' &&
@@ -339,7 +358,7 @@ async function backToHome(): Promise<void> {
   await flushGapSave()
   await awaitPendingWrites()
   pendingProjectRefresh = false
-  clearTimelineState()
+  clearPreviewState()
   leaveProject()
   try {
     await refreshProjects()
@@ -372,7 +391,7 @@ async function handleSettingsSaved(snapshot: SettingsSnapshot): Promise<void> {
   }
 
   if (snapshot.materialRoot !== previousRoot) {
-    clearTimelineState()
+    clearPreviewState()
     const refreshed = await refreshLibrary()
     if (
       refreshed?.configured &&
@@ -418,7 +437,7 @@ onMounted(async () => {
     </template>
   </AppShell>
 
-  <AppShell v-else @open-settings="openSettings">
+  <AppShell v-else :right-visible="centerTab === 'timeline'" @open-settings="openSettings">
     <template #left>
       <section class="project-header">
         <button type="button" class="back-button" :disabled="busy || exporting" @click="backToHome">
@@ -518,11 +537,11 @@ onMounted(async () => {
             :timeline-revision="timelineRevision"
             :active="centerTab === 'timeline'"
             :bgm="bgmSelection"
+            :progress-bar-placement="currentProject?.progressBarPlacement ?? 'off'"
             :audio="normalizedAudio"
             :audio-busy="audioBusy"
             :audio-error="audioError"
             :busy="busy"
-            @edit="editProjectSettings"
             @gap-change="handleGapChange"
           />
           <section v-if="centerTab === 'timeline' && !timeline" class="timeline-empty">
@@ -566,6 +585,7 @@ onMounted(async () => {
             :busy="busy"
             @update="handleSaveProject"
             @select-card="pickCard"
+            @apply-card-crop="applyCardCrop"
           />
           <BatchOrder
             v-if="centerTab === 'order'"
@@ -587,8 +607,11 @@ onMounted(async () => {
           :audio-error="audioError"
           :audio-progress="audioProgress"
           :primary="primaryAction === 'export'"
+          :settings-busy="busy"
+          :progress-bar-placement="currentProject?.progressBarPlacement ?? 'off'"
           @prepare-audio="prepareAudio"
           @exporting-change="exporting = $event"
+          @progress-bar-change="changeProgressBarPlacement"
         />
       </template>
       <p v-else class="right-empty">
@@ -635,7 +658,7 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-1);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border-subtle);
   padding-bottom: var(--spacing-3);
 }
 
@@ -650,7 +673,7 @@ onMounted(async () => {
   color: var(--color-fg-2);
   font-size: var(--text-caption);
   cursor: pointer;
-  transition: color 120ms ease-out;
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 
 .back-button:hover:not(:disabled) {
@@ -658,7 +681,7 @@ onMounted(async () => {
 }
 
 .back-button:disabled {
-  color: var(--color-fg-3);
+  color: var(--color-fg-disabled);
   cursor: not-allowed;
 }
 
@@ -685,8 +708,8 @@ onMounted(async () => {
   justify-content: space-between;
   gap: var(--spacing-3);
   flex: none;
-  min-height: 38px;
-  border-bottom: 1px solid var(--color-border);
+  min-height: 40px;
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .project-tabs {
@@ -708,8 +731,8 @@ onMounted(async () => {
   font-size: var(--text-caption);
   cursor: pointer;
   transition:
-    background-color 120ms ease-out,
-    color 120ms ease-out;
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .project-tab:hover {
@@ -734,9 +757,9 @@ onMounted(async () => {
 .workspace-note {
   overflow: hidden;
   padding-right: var(--spacing-1);
-  color: var(--color-fg-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
+  color: var(--color-fg-3);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -744,7 +767,7 @@ onMounted(async () => {
 .timeline-block {
   margin: 0;
   padding: var(--spacing-2) var(--spacing-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-2);
   color: var(--color-warn);
@@ -760,8 +783,9 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   gap: var(--spacing-2);
-  border: 1px dashed var(--color-border);
+  border: 1px dashed var(--color-border-subtle);
   border-radius: var(--radius-lg);
+  background-color: var(--color-bg-1);
   text-align: center;
 }
 
@@ -769,54 +793,6 @@ onMounted(async () => {
   display: flex;
   gap: var(--spacing-2);
   margin-top: var(--spacing-1);
-}
-
-.empty-title {
-  margin: 0;
-  font-size: var(--text-title);
-  line-height: var(--text-title--line-height);
-  font-weight: 600;
-  color: var(--color-fg-1);
-  text-wrap: balance;
-}
-
-.empty-hint {
-  margin: 0;
-  font-size: var(--text-body);
-  color: var(--color-fg-2);
-  max-width: 42ch;
-}
-
-.btn,
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  border-radius: var(--radius-md);
-  padding: var(--spacing-2) var(--spacing-4);
-  font-size: var(--text-body);
-  cursor: pointer;
-  transition: background-color 120ms ease-out;
-}
-
-.btn-primary {
-  background-color: var(--color-primary);
-  color: var(--color-on-primary);
-  font-weight: 500;
-}
-
-.btn:disabled,
-.btn-primary:disabled {
-  cursor: not-allowed;
-  color: var(--color-fg-3);
-}
-
-.btn:disabled {
-  border-width: 0;
-}
-
-.btn-primary:disabled {
-  background-color: var(--color-bg-2);
 }
 
 .right-empty {

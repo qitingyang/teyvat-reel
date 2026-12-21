@@ -43,6 +43,36 @@ export function canReuseTimeline(
   return true
 }
 
+function sameOrder(
+  previous: readonly string[] | undefined,
+  next: readonly string[] | undefined,
+): boolean {
+  const left = previous ?? []
+  const right = next ?? []
+  return left.length === right.length && left.every((value, index) => value === right[index])
+}
+
+export function audioInputsChanged(previous: Project, next: Project): boolean {
+  if (previous.bgm !== next.bgm || previous.bgmGainDb !== next.bgmGainDb) return true
+  if (previous.travelers.length !== next.travelers.length) return true
+
+  const previousById = new Map(previous.travelers.map((traveler) => [traveler.id, traveler]))
+  for (const traveler of next.travelers) {
+    const before = previousById.get(traveler.id)
+    if (before === undefined) return true
+    if (
+      ELEMENTS.some((element) => (before.picks[element] ?? '') !== (traveler.picks[element] ?? ''))
+    ) {
+      return true
+    }
+  }
+
+  const previousElements = resolveElementOrder(previous.elementOrder)
+  const nextElements = resolveElementOrder(next.elementOrder)
+  if (previousElements.some((element, index) => element !== nextElements[index])) return true
+  return ELEMENTS.some((element) => !sameOrder(previous.order[element], next.order[element]))
+}
+
 type BatchOrderResult = 'unchanged' | 'updated' | 'mismatch'
 
 function recomputeTimelineTimings(timeline: Timeline): void {

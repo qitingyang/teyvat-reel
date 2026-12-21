@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Maximize2, SlidersHorizontal, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import { MAX_GAP, MIN_GAP, clampGap } from '@shared/domain/composition'
 import { PREVIEW_QUALITY_SCALES, type PreviewQualityScale } from '../model/preview-quality'
 
@@ -14,9 +13,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:quality': [quality: PreviewQualityScale]
   'gap-change': [gap: number]
-  zoom: [change: number]
-  fit: []
-  edit: []
 }>()
 
 const previewQualityOptions = PREVIEW_QUALITY_SCALES.map((value) => ({
@@ -72,21 +68,6 @@ function onQualityChange(event: Event): void {
           </option>
         </select>
       </label>
-      <div class="zoom-controls" role="group" aria-label="时间线缩放">
-        <button type="button" aria-label="缩小时间线" title="缩小" @click="emit('zoom', -8)">
-          <ZoomOut :size="15" aria-hidden="true" />
-        </button>
-        <button type="button" aria-label="时间线适配宽度" title="适配宽度" @click="emit('fit')">
-          <Maximize2 :size="14" aria-hidden="true" />
-        </button>
-        <button type="button" aria-label="放大时间线" title="放大" @click="emit('zoom', 8)">
-          <ZoomIn :size="15" aria-hidden="true" />
-        </button>
-      </div>
-      <button type="button" class="edit-control" @click="emit('edit')">
-        <SlidersHorizontal :size="14" aria-hidden="true" />
-        旅行者设置
-      </button>
     </div>
   </header>
 </template>
@@ -99,7 +80,7 @@ function onQualityChange(event: Event): void {
   flex-wrap: wrap;
   flex: none;
   padding-bottom: var(--spacing-2);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .head-status {
@@ -134,13 +115,13 @@ function onQualityChange(event: Event): void {
   height: 12px;
   flex: none;
   margin: 0 2px;
-  background: var(--color-border);
+  background: var(--color-border-subtle);
 }
 
 .status-chip {
   flex: none;
   padding: 2px 7px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: 999px;
   background: var(--color-bg-2);
   color: var(--color-fg-2);
@@ -162,9 +143,9 @@ function onQualityChange(event: Event): void {
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-1);
-  height: 28px;
+  height: var(--control-height-sm);
   padding: 0 var(--spacing-2);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   background: var(--color-bg-2);
   color: var(--color-fg-2);
@@ -189,9 +170,9 @@ function onQualityChange(event: Event): void {
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-1);
-  height: 28px;
+  height: var(--control-height-sm);
   padding: 0 var(--spacing-2);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   background: var(--color-bg-2);
   color: var(--color-fg-2);
@@ -200,57 +181,9 @@ function onQualityChange(event: Event): void {
 
 .quality-control select {
   border: 0;
-  outline: 0;
   background: transparent;
   color: var(--color-fg-1);
   font: inherit;
   cursor: pointer;
-}
-
-.zoom-controls {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.zoom-controls button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-2);
-  color: var(--color-fg-2);
-  cursor: pointer;
-  transition:
-    background-color 120ms ease-out,
-    color 120ms ease-out;
-}
-
-.zoom-controls button:hover {
-  background: var(--color-bg-3);
-  color: var(--color-fg-1);
-}
-
-.edit-control {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 var(--spacing-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-2);
-  color: var(--color-fg-2);
-  font-size: var(--text-caption);
-  cursor: pointer;
-}
-
-.edit-control:hover {
-  background: var(--color-bg-3);
-  color: var(--color-fg-1);
 }
 </style>

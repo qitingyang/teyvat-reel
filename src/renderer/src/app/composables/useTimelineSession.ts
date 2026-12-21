@@ -4,6 +4,7 @@ import type { LibrarySnapshot } from '@shared/domain/library'
 import type { Project } from '@shared/domain/project'
 import { buildTimeline } from '@renderer/features/compose/model/timeline'
 import {
+  audioInputsChanged,
   applyBatchOrder,
   applyElementOrder,
   applyTravelerCells,
@@ -20,7 +21,7 @@ type TimelineBuildResult = 'built' | 'blocked' | 'failed' | 'noop'
 
 interface TimelineReuseResult {
   reused: boolean
-  orderChanged: boolean
+  audioChanged: boolean
 }
 
 export function useTimelineSession(options: {
@@ -84,6 +85,10 @@ export function useTimelineSession(options: {
   function reuse(previous: Project | null, saved: Project): TimelineReuseResult {
     const live = timeline.value
     const library = options.getLibrary()
+    const audioChanged =
+      previous === null ||
+      (builtLibrary !== null && library !== null && builtLibrary !== library) ||
+      (previous !== null && audioInputsChanged(previous, saved))
     if (
       live === null ||
       builtLibrary === null ||
@@ -91,20 +96,20 @@ export function useTimelineSession(options: {
       previous === null ||
       !canReuseTimeline(previous, saved, builtLibrary, library)
     ) {
-      return { reused: false, orderChanged: false }
+      return { reused: false, audioChanged }
     }
 
     const projectId = options.getProjectId()
-    if (projectId === null) return { reused: false, orderChanged: false }
+    if (projectId === null) return { reused: false, audioChanged }
     const cellResult = applyTravelerCells(live, projectId, saved.travelers)
-    if (cellResult === 'mismatch') return { reused: false, orderChanged: false }
+    if (cellResult === 'mismatch') return { reused: false, audioChanged }
     const elementResult = applyElementOrder(live, saved.elementOrder)
-    if (elementResult === 'mismatch') return { reused: false, orderChanged: false }
+    if (elementResult === 'mismatch') return { reused: false, audioChanged }
     const orderResult = applyBatchOrder(live, saved.order)
-    if (orderResult === 'mismatch') return { reused: false, orderChanged: false }
+    if (orderResult === 'mismatch') return { reused: false, audioChanged }
     const orderChanged = elementResult === 'updated' || orderResult === 'updated'
     if (cellResult === 'updated' || orderChanged) timelineRevision.value += 1
-    return { reused: true, orderChanged }
+    return { reused: true, audioChanged: orderChanged }
   }
 
   function reflowGap(gap: number): void {

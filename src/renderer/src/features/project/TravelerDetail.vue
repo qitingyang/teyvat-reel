@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ImagePlus, Square, Volume2, VolumeX } from 'lucide-vue-next'
+import { Crop, ImagePlus, Square, Volume2, VolumeX } from 'lucide-vue-next'
+import type { CardCropPayload } from '@shared/domain/card-crop'
 import { isCustomCharacterKey, type CustomLibrarySnapshot } from '@shared/domain/custom-library'
 import {
   ELEMENTS,
@@ -13,6 +14,7 @@ import {
 import { MAX_TRAVELER_NAME, missingPicks, type Project } from '@shared/domain/project'
 import { toCardUrl, toMediaAssetKey, toVoiceUrl } from '@shared/domain/asset-url'
 import { elementClass } from '@renderer/core/ui/elementStyle'
+import CardCropDialog from './CardCropDialog.vue'
 import CharacterPicker from './CharacterPicker.vue'
 import { formatCharacterLabel } from './character-picker'
 
@@ -31,11 +33,35 @@ const props = defineProps<{
 const emit = defineEmits<{
   update: [project: Project]
   selectCard: [travelerId: string]
+  applyCardCrop: [travelerId: string, payload: CardCropPayload]
 }>()
 
 const traveler = computed(
   () => props.project.travelers.find((item) => item.id === props.selectedId) ?? null,
 )
+const missingReasons = computed(() => {
+  const current = traveler.value
+  if (current === null) return []
+  const reasons: string[] = []
+  if (current.card === null) reasons.push('未选择名片')
+  const missing = missingPicks(current).length
+  if (missing > 0) reasons.push(`还有 ${missing} 个元素未选择`)
+  return reasons
+})
+const croppingId = ref<string | null>(null)
+const croppingTraveler = computed(
+  () => props.project.travelers.find((item) => item.id === croppingId.value) ?? null,
+)
+
+function openCardCrop(travelerId: string): void {
+  if (props.busy) return
+  croppingId.value = travelerId
+}
+
+function applyCardCrop(travelerId: string, payload: CardCropPayload): void {
+  croppingId.value = null
+  emit('applyCardCrop', travelerId, payload)
+}
 
 const voiceIndex = computed(() => buildVoiceIndex(props.voice))
 
@@ -256,10 +282,8 @@ function setPick(id: string, element: Element, character: string): void {
   <section v-if="traveler" class="detail">
     <header class="head">
       <h2 class="title">旅行者设置</h2>
-      <p v-if="missingPicks(traveler).length > 0" class="warn">
-        未完成：还有 {{ missingPicks(traveler).length }} 个元素未选择
-      </p>
-      <p v-else class="ok">七个元素已全部选择</p>
+      <p v-if="missingReasons.length > 0" class="warn">未完成：{{ missingReasons.join('，') }}</p>
+      <p v-else class="ok">设置已完成</p>
     </header>
 
     <div class="voice-status">
@@ -294,19 +318,39 @@ function setPick(id: string, element: Element, character: string): void {
     </div>
 
     <div class="field">
-      <span class="label">UID 卡</span>
+      <span class="label">名片（必填）</span>
       <div class="card-row">
         <img
           v-if="traveler.card"
           class="card-preview"
           :src="toCardUrl(projectId, traveler.card)"
-          alt="UID 卡预览"
+          alt="名片预览"
         />
         <div v-else class="card-preview placeholder" aria-hidden="true"></div>
-        <button type="button" class="btn" :disabled="busy" @click="emit('selectCard', traveler.id)">
-          <ImagePlus :size="16" aria-hidden="true" />
-          {{ traveler.card === null ? '选择 UID 卡' : '更换 UID 卡' }}
-        </button>
+        <div class="card-controls">
+          <div class="card-actions">
+            <button
+              type="button"
+              class="btn"
+              :disabled="busy"
+              @click="emit('selectCard', traveler.id)"
+            >
+              <ImagePlus :size="16" aria-hidden="true" />
+              {{ traveler.card === null ? '选择名片' : '更换名片' }}
+            </button>
+            <button
+              v-if="traveler.card"
+              type="button"
+              class="btn"
+              :disabled="busy"
+              @click="openCardCrop(traveler.id)"
+            >
+              <Crop :size="16" aria-hidden="true" />
+              裁剪
+            </button>
+          </div>
+          <p v-if="traveler.cardSource" class="card-note">已保留原图，可随时重新裁剪。</p>
+        </div>
       </div>
     </div>
 
@@ -328,7 +372,7 @@ function setPick(id: string, element: Element, character: string): void {
           <button
             v-if="traveler.picks[element] !== ''"
             type="button"
-            class="voice-button"
+            class="icon-button voice-button"
             :class="{ playing: isPlaying(element) }"
             :disabled="busy || selectedVoice(element) === null"
             :title="voiceButtonTitle(element)"
@@ -351,6 +395,14 @@ function setPick(id: string, element: Element, character: string): void {
     <p class="empty-title">旅行者设置</p>
     <p class="empty-hint">在左栏选择一位旅行者，或先添加旅行者。</p>
   </div>
+
+  <CardCropDialog
+    :open="croppingTraveler !== null"
+    :project-id="projectId"
+    :traveler="croppingTraveler"
+    @close="croppingId = null"
+    @apply="applyCardCrop"
+  />
 </template>
 <style scoped>
 .detail {
@@ -371,7 +423,7 @@ function setPick(id: string, element: Element, character: string): void {
   flex-direction: column;
   gap: var(--spacing-1);
   padding: var(--spacing-2) var(--spacing-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-1);
 }
@@ -426,25 +478,34 @@ function setPick(id: string, element: Element, character: string): void {
 }
 
 .input {
-  height: 32px;
+  flex: none;
   width: 240px;
-  padding: 0 var(--spacing-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-1);
-  font-size: var(--text-body);
-}
-
-.input:disabled {
-  color: var(--color-fg-3);
-  cursor: not-allowed;
 }
 
 .card-row {
   display: flex;
   align-items: center;
   gap: var(--spacing-4);
+}
+
+.card-controls {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+
+.card-note {
+  margin: 0;
+  color: var(--color-fg-2);
+  font-size: var(--text-caption);
 }
 
 .card-preview {
@@ -458,32 +519,6 @@ function setPick(id: string, element: Element, character: string): void {
 
 .card-preview.placeholder {
   border: 1px dashed var(--color-border);
-}
-
-.btn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  height: 32px;
-  padding: 0 var(--spacing-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-1);
-  font-size: var(--text-body);
-  cursor: pointer;
-  transition: background-color 120ms ease-out;
-}
-
-.btn:hover:not(:disabled) {
-  background-color: var(--color-bg-3);
-}
-
-.btn:disabled {
-  border-width: 0;
-  color: var(--color-fg-3);
-  cursor: not-allowed;
 }
 
 .picks {
@@ -515,36 +550,16 @@ function setPick(id: string, element: Element, character: string): void {
   color: var(--color-fg-1);
 }
 
-.voice-button {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-2);
-  cursor: pointer;
-  transition: background-color 120ms ease-out;
-}
-
-.voice-button:hover:not(:disabled) {
-  background-color: var(--color-bg-3);
-  color: var(--color-fg-1);
-}
-
 .voice-button.playing {
   border-color: transparent;
   background-color: var(--color-primary);
   color: var(--color-on-primary);
 }
 
-.voice-button:disabled {
-  border-width: 0;
-  color: var(--color-fg-3);
-  cursor: not-allowed;
+.voice-button.playing:hover:not(:disabled) {
+  border-color: transparent;
+  background-color: var(--color-primary-hover);
+  color: var(--color-on-primary);
 }
 
 .empty {
@@ -555,22 +570,9 @@ function setPick(id: string, element: Element, character: string): void {
   align-items: center;
   justify-content: center;
   gap: var(--spacing-2);
-  border: 1px dashed var(--color-border);
+  border: 1px dashed var(--color-border-subtle);
   border-radius: var(--radius-lg);
+  background-color: var(--color-bg-1);
   text-align: center;
-}
-
-.empty-title {
-  margin: 0;
-  font-size: var(--text-title);
-  line-height: var(--text-title--line-height);
-  font-weight: 600;
-  color: var(--color-fg-1);
-}
-
-.empty-hint {
-  margin: 0;
-  font-size: var(--text-body);
-  color: var(--color-fg-2);
 }
 </style>

@@ -28,6 +28,10 @@ const api: Api = {
     read: (id) => ipcRenderer.invoke(API_CHANNELS.projects.read, id),
     write: (id, project) => ipcRenderer.invoke(API_CHANNELS.projects.write, id, project),
     selectCard: (id) => ipcRenderer.invoke(API_CHANNELS.projects.selectCard, id),
+    saveCroppedCard: (id, extension, data) =>
+      ipcRenderer.invoke(API_CHANNELS.projects.saveCroppedCard, id, extension, data),
+    removeUnusedCard: (id, fileName) =>
+      ipcRenderer.invoke(API_CHANNELS.projects.removeUnusedCard, id, fileName),
   },
   export: {
     begin: () => ipcRenderer.invoke(API_CHANNELS.export.begin),

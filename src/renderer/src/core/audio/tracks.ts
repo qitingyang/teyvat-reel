@@ -83,3 +83,24 @@ export function buildAudioTracks(
   if (music !== null) tracks.push(music)
   return tracks
 }
+
+export function audioPlanSignature(
+  timeline: Timeline,
+  tracks: readonly TimelineAudioTrack[],
+): string {
+  return JSON.stringify({
+    duration: timeline.totalDuration,
+    tracks: tracks.map((track) => ({
+      gainDb: track.gainDb,
+      loop: track.loop ?? false,
+      fadeOutSeconds: track.fadeOutSeconds ?? 0,
+      clips: track.clips.map((clip) => ({
+        assetKey: clip.assetKey,
+        url: clip.url,
+        start: clip.start,
+        duration: clip.duration,
+        source: clip.source,
+      })),
+    })),
+  })
+}

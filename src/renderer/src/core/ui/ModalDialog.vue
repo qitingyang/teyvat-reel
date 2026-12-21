@@ -71,7 +71,7 @@ function onClick(event: MouseEvent): void {
 }
 
 .modal::backdrop {
-  background: rgb(0 0 0 / 55%);
+  background: var(--color-backdrop);
 }
 
 .panel {
@@ -82,6 +82,7 @@ function onClick(event: MouseEvent): void {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background-color: var(--color-bg-1);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 40%);
+  box-shadow: var(--shadow-overlay);
+  overscroll-behavior: contain;
 }
 </style>

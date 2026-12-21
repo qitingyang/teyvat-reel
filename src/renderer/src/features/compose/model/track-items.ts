@@ -32,7 +32,7 @@ export function buildTrackItems(
     items.push({
       key: 'opening',
       element: null,
-      label: '旅行者卡片',
+      label: '旅行者名片',
       meta: `${opening.cells.length} 格 · ${opening.duration.toFixed(2)}s`,
       start: 0,
       duration: opening.duration,

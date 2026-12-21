@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { isBareFileName } from './file-name'
 import { MAX_GAP, MIN_GAP, isLayoutAllowed, isTravelerCount, layoutCapacity } from './layout'
 import { ELEMENTS, isBgmFileName, type Element } from './library'
+import { DEFAULT_PROGRESS_BAR_PLACEMENT, PROGRESS_BAR_PLACEMENTS } from './progress-bar'
 
 export const PROJECT_VERSION = 1
 export const ID_PATTERN = /^[0-9a-f]{12}$/
@@ -14,28 +15,48 @@ const hex12 = z.string().regex(/^[0-9a-f]{12}$/, '项目编号不正确')
 const elementEnum = z.enum(ELEMENTS)
 const characterName = z.string().trim()
 
-const CARD_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp'])
+export const CARD_IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp'] as const
+export type CardImageExtension = (typeof CARD_IMAGE_EXTENSIONS)[number]
+
+const CARD_IMAGE_EXTENSION_SET = new Set<string>(CARD_IMAGE_EXTENSIONS)
 
 export function isCardFileName(fileName: string): boolean {
   if (!isBareFileName(fileName)) return false
   const dot = fileName.lastIndexOf('.')
   if (dot <= 0) return false
-  return CARD_IMAGE_EXTENSIONS.has(fileName.slice(dot).toLowerCase())
+  return CARD_IMAGE_EXTENSION_SET.has(fileName.slice(dot).toLowerCase())
 }
 
 export const cardFileSchema = z
   .string()
-  .min(1, '请选择 UID 卡图片')
-  .refine(isCardFileName, '请选择 PNG、JPG 或 WEBP 格式的 UID 卡图片')
+  .min(1, '请选择名片图片')
+  .refine(isCardFileName, '请选择 PNG、JPG 或 WEBP 格式的名片图片')
+
+const cardCropSchema = z
+  .object({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    width: z.number().positive().max(1),
+    height: z.number().positive().max(1),
+  })
+  .strict()
+  .refine((crop) => crop.x + crop.width <= 1.000001, '名片裁剪范围不正确')
+  .refine((crop) => crop.y + crop.height <= 1.000001, '名片裁剪范围不正确')
 
 const travelerSchema = z
   .object({
     id: hex12,
     name: z.string().trim().min(1, '昵称不能为空').max(MAX_TRAVELER_NAME, '昵称最多 20 个字符'),
     card: cardFileSchema.nullable(),
+    cardSource: cardFileSchema.optional(),
+    cardCrop: cardCropSchema.optional(),
     picks: z.record(elementEnum, characterName),
   })
   .strict()
+  .refine((traveler) => traveler.cardCrop === undefined || traveler.cardSource !== undefined, {
+    message: '名片原图信息不完整',
+    path: ['cardSource'],
+  })
 
 const characterOrder = z.array(z.string().trim().min(1))
 const orderSchema = z
@@ -67,6 +88,8 @@ const bgmGainSchema = z
   .min(-40, '背景音乐音量不能低于 -40 dB')
   .max(0, '背景音乐音量不能高于 0 dB')
 
+const progressBarPlacementSchema = z.enum(PROGRESS_BAR_PLACEMENTS)
+
 const layoutSchema = z
   .object({
     columns: z.number().int('列数必须是整数').positive('列数必须大于 0'),
@@ -88,6 +111,7 @@ export const projectSchema = z
     gap: gapSchema,
     bgm: bgmFileSchema,
     bgmGainDb: bgmGainSchema,
+    progressBarPlacement: progressBarPlacementSchema.default(DEFAULT_PROGRESS_BAR_PLACEMENT),
   })
   .strict()
   .refine((project) => isTravelerCount(layoutCapacity(project.layout)), {
@@ -128,6 +152,7 @@ export function sanitizeOrder(project: Project): Project {
 }
 
 export type Traveler = z.infer<typeof travelerSchema>
+export type CardCrop = z.infer<typeof cardCropSchema>
 export type Project = z.infer<typeof projectSchema>
 export type ProjectSummary = {
   id: string

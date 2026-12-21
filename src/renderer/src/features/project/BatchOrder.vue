@@ -207,20 +207,30 @@ function move(element: Element, index: number, offset: -1 | 1): void {
 .groups {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-2);
+  gap: 0;
+  padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-1);
 }
 
 .group {
-  padding: var(--spacing-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-1);
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  border-radius: 0;
+  background-color: transparent;
+}
+
+.group:first-child {
+  border-top: 0;
 }
 
 .group-head {
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
+  padding: var(--spacing-2) 0;
 }
 
 .group-title {
@@ -238,7 +248,7 @@ function move(element: Element, index: number, offset: -1 | 1): void {
   gap: var(--spacing-2);
   width: 100%;
   min-width: 0;
-  min-height: 24px;
+  min-height: var(--control-height-sm);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -253,15 +263,10 @@ function move(element: Element, index: number, offset: -1 | 1): void {
   color: var(--color-fg-1);
 }
 
-.group-toggle:focus-visible {
-  outline: 2px solid var(--color-fg-1);
-  outline-offset: 3px;
-}
-
 .toggle-icon {
   flex: none;
   color: var(--color-fg-2);
-  transition: color 120ms ease-out;
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 
 .dot {
@@ -276,11 +281,11 @@ function move(element: Element, index: number, offset: -1 | 1): void {
   margin-left: auto;
   font-size: var(--text-caption);
   font-weight: 400;
-  color: var(--color-fg-2);
+  color: var(--color-fg-3);
 }
 
 .group-body {
-  margin-top: var(--spacing-2);
+  padding: 0 0 var(--spacing-2) 22px;
 }
 
 .empty {
@@ -337,34 +342,5 @@ function move(element: Element, index: number, offset: -1 | 1): void {
   flex: none;
   display: flex;
   gap: var(--spacing-1);
-}
-
-.icon-button {
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg-1);
-  color: var(--color-fg-2);
-  cursor: pointer;
-  transition: background-color 120ms ease-out;
-}
-
-.icon-button:hover:not(:disabled) {
-  background-color: var(--color-bg-3);
-}
-
-.icon-button:focus-visible {
-  outline: 2px solid var(--color-fg-1);
-  outline-offset: 2px;
-}
-
-.icon-button:disabled {
-  border-width: 0;
-  color: var(--color-fg-3);
-  cursor: not-allowed;
 }
 </style>

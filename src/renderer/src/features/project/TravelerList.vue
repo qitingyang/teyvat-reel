@@ -57,8 +57,12 @@ watch(
   },
 )
 
+function isIncomplete(traveler: Traveler): boolean {
+  return traveler.card === null || missingPicks(traveler).length > 0
+}
+
 const incompleteCount = computed(
-  () => props.project.travelers.filter((traveler) => missingPicks(traveler).length > 0).length,
+  () => props.project.travelers.filter((traveler) => isIncomplete(traveler)).length,
 )
 
 function settlePendingTraveler(): void {
@@ -179,7 +183,7 @@ function moveTraveler(id: string, offset: -1 | 1): void {
       </div>
       <button
         type="button"
-        class="collapse-button"
+        class="icon-button ghost"
         :aria-expanded="listExpanded"
         :aria-controls="listBodyId"
         :aria-label="listExpanded ? '折叠旅行者名单' : '展开旅行者名单'"
@@ -244,7 +248,7 @@ function moveTraveler(id: string, offset: -1 | 1): void {
         />
         <button
           type="submit"
-          class="add-button"
+          class="btn"
           :disabled="busy || pendingTravelerId !== null || full || newName.trim() === ''"
         >
           <Plus :size="16" aria-hidden="true" />
@@ -278,7 +282,7 @@ function moveTraveler(id: string, offset: -1 | 1): void {
             />
             <span v-else class="thumb placeholder" aria-hidden="true"></span>
             <span class="name">{{ traveler.name }}</span>
-            <span v-if="missingPicks(traveler).length > 0" class="badge">未完成</span>
+            <span v-if="isIncomplete(traveler)" class="badge">未完成</span>
           </button>
 
           <div class="actions">
@@ -324,8 +328,9 @@ function moveTraveler(id: string, offset: -1 | 1): void {
       <div v-if="pendingRemove" class="confirm">
         <h3 id="remove-traveler-title" class="dialog-title">删除旅行者</h3>
         <p class="dialog-body">
-          确定删除旅行者「{{ pendingRemove.name }}」吗？其 UID
-          卡与七个元素的选择会一并删除，且无法恢复。
+          确定删除旅行者「{{
+            pendingRemove.name
+          }}」吗？其名片与七个元素的选择会一并删除，且无法恢复。
         </p>
         <div class="dialog-actions">
           <button type="button" class="btn" :disabled="busy" @click="cancelRemove">取消</button>
@@ -355,34 +360,6 @@ function moveTraveler(id: string, offset: -1 | 1): void {
   flex-direction: column;
   gap: var(--spacing-1);
   min-width: 0;
-}
-
-.collapse-button {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-2);
-  cursor: pointer;
-  transition:
-    background-color 120ms ease-out,
-    color 120ms ease-out;
-}
-
-.collapse-button:hover {
-  background-color: var(--color-bg-3);
-  color: var(--color-fg-1);
-}
-
-.collapse-button:focus-visible {
-  outline: 2px solid var(--color-fg-1);
-  outline-offset: 2px;
 }
 
 .body {
@@ -442,48 +419,10 @@ function moveTraveler(id: string, offset: -1 | 1): void {
 .input {
   flex: 1;
   min-width: 0;
-  height: 32px;
-  padding: 0 var(--spacing-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-1);
-  font-size: var(--text-body);
 }
 
-.input:disabled {
-  color: var(--color-fg-3);
-  cursor: not-allowed;
-}
-
-.input::placeholder {
-  color: var(--color-fg-2);
-}
-
-.add-button {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-1);
-  height: 32px;
-  padding: 0 var(--spacing-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-1);
-  font-size: var(--text-body);
-  cursor: pointer;
-  transition: background-color 120ms ease-out;
-}
-
-.add-button:hover:not(:disabled) {
-  background-color: var(--color-bg-3);
-}
-
-.add-button:disabled {
-  border-width: 0;
-  color: var(--color-fg-3);
-  cursor: not-allowed;
+.field .input {
+  width: 100%;
 }
 
 .empty {
@@ -528,7 +467,7 @@ function moveTraveler(id: string, offset: -1 | 1): void {
   color: var(--color-fg-2);
   text-align: left;
   cursor: pointer;
-  transition: background-color 120ms ease-out;
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .row.selected .select-button {
@@ -562,12 +501,13 @@ function moveTraveler(id: string, offset: -1 | 1): void {
 
 .badge {
   flex: none;
-  padding: 0 var(--spacing-2);
-  border-radius: 9999px;
-  background-color: var(--color-bg-1);
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--color-warn) 32%, transparent);
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--color-warn) 12%, var(--color-bg-1));
   color: var(--color-warn);
   font-size: var(--text-caption);
-  line-height: 18px;
+  line-height: 1.4;
 }
 
 .actions {
@@ -582,91 +522,7 @@ function moveTraveler(id: string, offset: -1 | 1): void {
   display: flex;
 }
 
-.icon-button {
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-2);
-  cursor: pointer;
-  transition: background-color 120ms ease-out;
-}
-
-.icon-button:hover:not(:disabled) {
-  background-color: var(--color-bg-3);
-}
-
-.icon-button:disabled {
-  border-width: 0;
-  color: var(--color-fg-3);
-  cursor: not-allowed;
-}
-
 .confirm {
   padding: var(--spacing-6);
-}
-
-.dialog-title {
-  margin: 0 0 var(--spacing-2);
-  font-size: var(--text-heading);
-  line-height: var(--text-heading--line-height);
-  font-weight: 600;
-  color: var(--color-fg-1);
-}
-
-.dialog-body {
-  margin: 0 0 var(--spacing-6);
-  font-size: var(--text-body);
-  line-height: var(--text-body--line-height);
-  color: var(--color-fg-2);
-}
-
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--spacing-2);
-}
-
-.btn,
-.danger {
-  height: 32px;
-  padding: 0 var(--spacing-4);
-  border-radius: var(--radius-md);
-  font-size: var(--text-body);
-  cursor: pointer;
-}
-
-.btn {
-  border: 1px solid var(--color-border);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-1);
-}
-
-.btn:hover:not(:disabled) {
-  background-color: var(--color-bg-3);
-}
-
-.danger {
-  border: 0;
-  background-color: var(--color-err);
-  color: var(--color-bg-0);
-}
-
-.btn:disabled,
-.danger:disabled {
-  cursor: not-allowed;
-  color: var(--color-fg-3);
-}
-
-.btn:disabled {
-  border-width: 0;
-}
-
-.danger:disabled {
-  background-color: var(--color-bg-2);
 }
 </style>

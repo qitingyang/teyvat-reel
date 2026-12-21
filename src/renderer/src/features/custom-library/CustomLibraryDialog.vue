@@ -204,7 +204,7 @@ async function confirmAction(): Promise<void> {
       </div>
       <button
         type="button"
-        class="icon-button"
+        class="icon-button ghost"
         aria-label="关闭自定义角色管理"
         @click="emit('close')"
       >
@@ -439,7 +439,7 @@ async function confirmAction(): Promise<void> {
   justify-content: space-between;
   gap: var(--spacing-4);
   padding: var(--spacing-4);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .title {
@@ -492,17 +492,6 @@ async function confirmAction(): Promise<void> {
   gap: var(--spacing-2);
 }
 
-.input,
-.select {
-  height: 32px;
-  padding: 0 var(--spacing-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-1);
-  font-size: var(--text-body);
-}
-
 .input {
   flex: 1;
   min-width: 0;
@@ -513,57 +502,9 @@ async function confirmAction(): Promise<void> {
   width: 92px;
 }
 
-.input:disabled,
-.select:disabled {
-  color: var(--color-fg-3);
-  cursor: not-allowed;
-}
-
-.button {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-2);
-  height: 32px;
-  padding: 0 var(--spacing-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-1);
-  font-size: var(--text-body);
-  cursor: pointer;
-}
-
-.button:hover:not(:disabled) {
-  background-color: var(--color-bg-3);
-}
-
-.button.primary {
-  border-color: transparent;
-  background-color: var(--color-primary);
-  color: var(--color-on-primary);
-  font-weight: 500;
-}
-
-.button.danger {
-  border-color: transparent;
-  background-color: var(--color-err);
-  color: var(--color-bg-0);
-  font-weight: 500;
-}
-
-.button:disabled,
-.text-button:disabled,
-.icon-button:disabled {
-  color: var(--color-fg-3);
-  cursor: not-allowed;
-  opacity: 0.7;
-}
-
 .alert {
   padding: var(--spacing-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-2);
   color: var(--color-warn);
@@ -601,7 +542,7 @@ async function confirmAction(): Promise<void> {
   justify-content: space-between;
   gap: var(--spacing-4);
   padding: var(--spacing-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-2);
 }
@@ -629,7 +570,7 @@ async function confirmAction(): Promise<void> {
 .empty {
   margin: 0;
   padding: var(--spacing-6) var(--spacing-3);
-  border: 1px dashed var(--color-border);
+  border: 1px dashed var(--color-border-subtle);
   border-radius: var(--radius-md);
   text-align: center;
   font-size: var(--text-body);
@@ -650,7 +591,7 @@ async function confirmAction(): Promise<void> {
   flex-direction: column;
   gap: var(--spacing-2);
   padding: var(--spacing-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-2);
 }
@@ -722,38 +663,6 @@ async function confirmAction(): Promise<void> {
   gap: var(--spacing-2);
 }
 
-.text-button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-fg-2);
-  font-size: var(--text-caption);
-  cursor: pointer;
-}
-
-.text-button:hover:not(:disabled) {
-  color: var(--color-fg-1);
-  text-decoration: underline;
-}
-
-.icon-button {
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg-1);
-  color: var(--color-fg-2);
-  cursor: pointer;
-}
-
-.icon-button:hover:not(:disabled) {
-  background-color: var(--color-bg-3);
-  color: var(--color-fg-1);
-}
-
 .danger-icon:hover:not(:disabled) {
   color: var(--color-err);
 }
@@ -803,6 +712,6 @@ async function confirmAction(): Promise<void> {
   justify-content: flex-end;
   gap: var(--spacing-2);
   padding: var(--spacing-3) var(--spacing-4);
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--color-border-subtle);
 }
 </style>

@@ -6,6 +6,8 @@ import AppTitlebar from './AppTitlebar.vue'
 const slots = useSlots()
 const hasLeft = computed(() => slots.left !== undefined)
 const hasRight = computed(() => slots.right !== undefined)
+const props = withDefaults(defineProps<{ rightVisible?: boolean }>(), { rightVisible: true })
+const showRight = computed(() => hasRight.value && props.rightVisible)
 const leftOpen = ref(true)
 const rightOpen = ref(true)
 
@@ -23,7 +25,7 @@ const emit = defineEmits<{ 'open-settings': [] }>()
       :left-controls="LEFT_ID"
       :right-controls="RIGHT_ID"
       :left-available="hasLeft"
-      :right-available="hasRight"
+      :right-available="showRight"
       @toggle-left="leftOpen = !leftOpen"
       @toggle-right="rightOpen = !rightOpen"
       @open-settings="emit('open-settings')"
@@ -37,7 +39,7 @@ const emit = defineEmits<{ 'open-settings': [] }>()
         <div v-show="!leftOpen" class="rail rail-left">
           <button
             type="button"
-            class="rail-button"
+            class="icon-button ghost"
             aria-controls="shell-left"
             :aria-expanded="leftOpen"
             aria-label="展开素材栏"
@@ -53,10 +55,10 @@ const emit = defineEmits<{ 'open-settings': [] }>()
       </main>
 
       <template v-if="hasRight">
-        <div v-show="!rightOpen" class="rail rail-right">
+        <div v-show="showRight && !rightOpen" class="rail rail-right">
           <button
             type="button"
-            class="rail-button"
+            class="icon-button ghost"
             aria-controls="shell-right"
             :aria-expanded="rightOpen"
             aria-label="展开面板栏"
@@ -65,7 +67,12 @@ const emit = defineEmits<{ 'open-settings': [] }>()
             <PanelRightOpen :size="16" aria-hidden="true" />
           </button>
         </div>
-        <aside v-show="rightOpen" :id="RIGHT_ID" class="pane pane-right" aria-label="面板栏">
+        <aside
+          v-show="showRight && rightOpen"
+          :id="RIGHT_ID"
+          class="pane pane-right"
+          aria-label="面板栏"
+        >
           <slot name="right" />
         </aside>
       </template>
@@ -96,7 +103,7 @@ const emit = defineEmits<{ 'open-settings': [] }>()
   flex: none;
   width: 280px;
   background-color: var(--color-bg-1);
-  border-right: 1px solid var(--color-border);
+  border-right: 1px solid var(--color-border-subtle);
 }
 
 .pane-center {
@@ -110,7 +117,7 @@ const emit = defineEmits<{ 'open-settings': [] }>()
   flex: none;
   width: 320px;
   background-color: var(--color-bg-1);
-  border-left: 1px solid var(--color-border);
+  border-left: 1px solid var(--color-border-subtle);
 }
 
 .rail {
@@ -123,36 +130,10 @@ const emit = defineEmits<{ 'open-settings': [] }>()
 }
 
 .rail-left {
-  border-right: 1px solid var(--color-border);
+  border-right: 1px solid var(--color-border-subtle);
 }
 
 .rail-right {
-  border-left: 1px solid var(--color-border);
-}
-
-.rail-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-2);
-  cursor: pointer;
-  transition:
-    background-color 120ms ease-out,
-    color 120ms ease-out;
-}
-
-.rail-button:hover {
-  background-color: var(--color-bg-3);
-  color: var(--color-fg-1);
-}
-
-.rail-button:focus-visible {
-  outline: 2px solid var(--color-fg-1);
-  outline-offset: 2px;
+  border-left: 1px solid var(--color-border-subtle);
 }
 </style>

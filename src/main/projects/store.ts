@@ -19,14 +19,17 @@ import {
   PROJECT_VERSION,
   projectSchema,
   sanitizeOrder,
+  type CardImageExtension,
   type Project,
   type ProjectSummary,
 } from '../../shared/domain/project'
 import { ELEMENTS } from '../../shared/domain/library'
+import { DEFAULT_PROGRESS_BAR_PLACEMENT } from '../../shared/domain/progress-bar'
 
 const INDEX_FILE = 'projects.json'
 const PROJECT_FILE = 'project.json'
 const CARDS_DIR = 'cards'
+const MAX_CARD_IMAGE_BYTES = 128 * 1024 * 1024
 
 class ProjectDataError extends Error {}
 
@@ -59,6 +62,8 @@ export interface ProjectStore {
   read(id: string): Promise<Project>
   write(id: string, project: Project): Promise<Project>
   copyCard(id: string, sourcePath: string): Promise<string>
+  saveCroppedCard(id: string, extension: CardImageExtension, data: Uint8Array): Promise<string>
+  removeUnusedCard(id: string, fileName: string): Promise<void>
 }
 
 interface ProjectStoreGate {
@@ -76,6 +81,9 @@ export function createProjectStoreGate(getStore: () => ProjectStore): ProjectSto
     read: (id) => enqueue(() => getStore().read(id)),
     write: (id, project) => enqueue(() => getStore().write(id, project)),
     copyCard: (id, sourcePath) => enqueue(() => getStore().copyCard(id, sourcePath)),
+    saveCroppedCard: (id, extension, data) =>
+      enqueue(() => getStore().saveCroppedCard(id, extension, data)),
+    removeUnusedCard: (id, fileName) => enqueue(() => getStore().removeUnusedCard(id, fileName)),
   }
   return { store, enqueue }
 }
@@ -121,6 +129,36 @@ function uniqueCardName(fileName: string, taken: Set<string>): string {
     if (!taken.has(candidate.toLowerCase())) return candidate
     index += 1
   }
+}
+
+function hasImageSignature(data: Uint8Array, extension: CardImageExtension): boolean {
+  if (extension === '.png') {
+    return (
+      data.length >= 8 &&
+      data[0] === 0x89 &&
+      data[1] === 0x50 &&
+      data[2] === 0x4e &&
+      data[3] === 0x47 &&
+      data[4] === 0x0d &&
+      data[5] === 0x0a &&
+      data[6] === 0x1a &&
+      data[7] === 0x0a
+    )
+  }
+  if (extension === '.jpg' || extension === '.jpeg') {
+    return data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff
+  }
+  return (
+    data.length >= 12 &&
+    data[0] === 0x52 &&
+    data[1] === 0x49 &&
+    data[2] === 0x46 &&
+    data[3] === 0x46 &&
+    data[8] === 0x57 &&
+    data[9] === 0x45 &&
+    data[10] === 0x42 &&
+    data[11] === 0x50
+  )
 }
 
 function summaryOf(
@@ -261,6 +299,7 @@ export function createProjectStore(baseDir: string): ProjectStore {
           gap: DEFAULT_GAP,
           bgm: null,
           bgmGainDb: DEFAULT_BGM_GAIN_DB,
+          progressBarPlacement: DEFAULT_PROGRESS_BAR_PLACEMENT,
         })
         await writeIndex([...entries, entry])
       } catch (error) {
@@ -344,7 +383,7 @@ export function createProjectStore(baseDir: string): ProjectStore {
       const entries = await readIndex()
       if (!entries.some((item) => item.id === id)) throw new Error('找不到这个项目。')
       const sourceName = basename(sourcePath)
-      if (!isCardFileName(sourceName)) throw new Error('UID 卡只支持 PNG / JPG / WEBP')
+      if (!isCardFileName(sourceName)) throw new Error('名片只支持 PNG / JPG / WEBP')
       const taken = new Set((await listFiles(cardsDir(id))).map((name) => name.toLowerCase()))
       let fileName = uniqueCardName(sourceName, taken)
       while (true) {
@@ -358,6 +397,44 @@ export function createProjectStore(baseDir: string): ProjectStore {
         }
       }
     },
+
+    async saveCroppedCard(id, extension, data) {
+      assertProjectId(id)
+      const entries = await readIndex()
+      if (!entries.some((item) => item.id === id)) throw new Error('找不到这个项目。')
+      if (
+        data.byteLength === 0 ||
+        data.byteLength > MAX_CARD_IMAGE_BYTES ||
+        !hasImageSignature(data, extension)
+      ) {
+        throw new Error('裁剪后的名片无法保存，请重新裁剪。')
+      }
+      while (true) {
+        const fileName = `cropped-${randomBytes(8).toString('hex')}${extension}`
+        const targetPath = join(cardsDir(id), fileName)
+        try {
+          await writeFile(targetPath, data, { flag: 'wx' })
+          return fileName
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue
+          await rm(targetPath, { force: true }).catch(() => undefined)
+          throw new Error('裁剪后的名片没有保存成功，请检查剩余空间或文件夹权限后重试。', {
+            cause: error,
+          })
+        }
+      }
+    },
+
+    async removeUnusedCard(id, fileName) {
+      assertProjectId(id)
+      if (!isCardFileName(fileName)) return
+      const project = await readProjectFile(id)
+      const inUse = project.travelers.some(
+        (traveler) => traveler.card === fileName || traveler.cardSource === fileName,
+      )
+      if (inUse) return
+      await rm(join(cardsDir(id), fileName), { force: true })
+    },
   }
 
   return {
@@ -368,6 +445,9 @@ export function createProjectStore(baseDir: string): ProjectStore {
     read: (id) => enqueue(() => store.read(id)),
     write: (id, project) => enqueue(() => store.write(id, project)),
     copyCard: (id, sourcePath) => enqueue(() => store.copyCard(id, sourcePath)),
+    saveCroppedCard: (id, extension, data) =>
+      enqueue(() => store.saveCroppedCard(id, extension, data)),
+    removeUnusedCard: (id, fileName) => enqueue(() => store.removeUnusedCard(id, fileName)),
   }
 }
 

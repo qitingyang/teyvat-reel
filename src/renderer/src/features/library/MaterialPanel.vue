@@ -63,9 +63,7 @@ function onGainChange(event: Event): void {
       </p>
       <button
         type="button"
-        :class="
-          primary ? 'btn-primary' : 'btn border border-border bg-bg-2 text-fg-1 hover:bg-bg-3'
-        "
+        :class="primary ? 'btn-primary' : 'btn'"
         :disabled="busy"
         @click="emit('select')"
       >
@@ -79,9 +77,7 @@ function onGainChange(event: Event): void {
       <div class="actions">
         <button
           type="button"
-          :class="
-            primary ? 'btn-primary' : 'btn border border-border bg-bg-2 text-fg-1 hover:bg-bg-3'
-          "
+          :class="primary ? 'btn-primary' : 'btn'"
           :disabled="busy"
           @click="emit('select')"
         >
@@ -138,12 +134,7 @@ function onGainChange(event: Event): void {
         </div>
       </template>
       <p v-else class="hint">正在加载自定义角色…</p>
-      <button
-        type="button"
-        class="btn border border-border bg-bg-2 text-fg-1 hover:bg-bg-3"
-        :disabled="busy"
-        @click="emit('open-custom-library')"
-      >
+      <button type="button" class="btn" :disabled="busy" @click="emit('open-custom-library')">
         管理自定义角色
       </button>
     </div>
@@ -250,45 +241,6 @@ function onGainChange(event: Event): void {
   border-radius: 9999px;
 }
 
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  border-radius: var(--radius-md);
-  padding: var(--spacing-2) var(--spacing-4);
-  font-size: var(--text-body);
-  line-height: var(--text-body--line-height);
-  cursor: pointer;
-  transition: background-color 120ms ease-out;
-}
-
-.btn:disabled {
-  border-width: 0;
-  color: var(--color-fg-3);
-  cursor: not-allowed;
-}
-
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  border-radius: var(--radius-md);
-  padding: var(--spacing-2) var(--spacing-4);
-  font-size: var(--text-body);
-  line-height: var(--text-body--line-height);
-  font-weight: 500;
-  background-color: var(--color-primary);
-  color: var(--color-on-primary);
-  cursor: pointer;
-  transition: background-color 120ms ease-out;
-}
-
-.btn-primary:disabled {
-  background-color: var(--color-bg-2);
-  color: var(--color-fg-3);
-  cursor: not-allowed;
-}
-
 .error {
   margin: 0;
   font-size: var(--text-caption);
@@ -299,23 +251,18 @@ function onGainChange(event: Event): void {
 .bgm {
   margin-top: var(--spacing-3);
   padding-top: var(--spacing-3);
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--color-border-subtle);
 }
 
 .custom {
   margin-top: var(--spacing-3);
   padding-top: var(--spacing-3);
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--color-border-subtle);
 }
 
 .select {
   width: 100%;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-2);
-  padding: var(--spacing-1) var(--spacing-2);
-  font-size: var(--text-caption);
-  color: var(--color-fg-1);
+  display: block;
 }
 
 .gain {

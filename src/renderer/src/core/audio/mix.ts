@@ -1,4 +1,5 @@
 import type { Timeline } from '@shared/domain/composition'
+import type { DecodedAudioCache } from './cache'
 import { measureChannelsLoudness, type LoudnessResult } from './loudness'
 import { computePeaks, computeRms, PEAK_BUCKET_SECONDS, type PeakEnvelope } from './peaks'
 import {
@@ -18,11 +19,20 @@ export interface DecodedAudio {
   channels: Float32Array[]
 }
 
+interface AudioAnalysis {
+  truePeakDbtp?: number
+  peakEnvelope?: PeakEnvelope
+  rmsEnvelope?: PeakEnvelope
+}
+
+const audioAnalysis = new WeakMap<DecodedAudio, AudioAnalysis>()
+
 interface PlaceOptions {
   load: (clip: AudioClipPlacement) => Promise<DecodedAudio | null>
   onProgress?: (done: number, total: number) => void
   /** 逐片段压低峰值，避免叠加后超限而必须使用限幅器。 */
   truePeakCeilingDbtp: number
+  signal?: AbortSignal
 }
 
 interface PlacedTimeline {
@@ -59,8 +69,28 @@ function mixClip(
   }
 }
 
-function clipGain(channels: Float32Array[], sampleRate: number, ceilingDbtp: number): number {
-  const { truePeakDbtp } = measureChannelsLoudness(channels, sampleRate)
+function analysisFor(source: DecodedAudio): AudioAnalysis {
+  let analysis = audioAnalysis.get(source)
+  if (analysis === undefined) {
+    analysis = {}
+    audioAnalysis.set(source, analysis)
+  }
+  return analysis
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new DOMException('音频准备已取消', 'AbortError')
+}
+
+function clipGain(
+  source: DecodedAudio,
+  ceilingDbtp: number,
+  analysis = analysisFor(source),
+): number {
+  const truePeakDbtp =
+    analysis.truePeakDbtp ??
+    measureChannelsLoudness(source.channels, source.sampleRate).truePeakDbtp
+  analysis.truePeakDbtp = truePeakDbtp
   if (!Number.isFinite(truePeakDbtp)) return 1
   return Math.min(1, 10 ** ((ceilingDbtp - truePeakDbtp) / 20))
 }
@@ -89,6 +119,7 @@ export async function placeTracksOnTimeline(
   const target = Array.from({ length: channels }, () => new Float32Array(totalFrames))
   const totalClips = tracks.reduce((sum, track) => sum + track.clips.length, 0)
   const envelopes = new Map<string, PeakEnvelope>()
+  throwIfAborted(options.signal)
 
   let done = 0
   for (const track of tracks) {
@@ -96,10 +127,12 @@ export async function placeTracksOnTimeline(
     const fadeOutFrames = Math.round((track.fadeOutSeconds ?? 0) * sampleRate)
     const fadeStartFrame = Math.max(0, totalFrames - fadeOutFrames)
     for (const clip of track.clips) {
+      throwIfAborted(options.signal)
       const offset = Math.max(0, Math.round(clip.start * sampleRate))
       const maxFrames = Math.max(0, Math.round(clip.duration * sampleRate))
       if (offset < totalFrames && maxFrames > 0) {
         const decoded = await options.load(clip)
+        throwIfAborted(options.signal)
         if (decoded === null && clip.customCharacter !== null) {
           throw new Error(
             `自定义角色「${clip.customCharacter}」的语音无法加载，请在自定义角色管理中替换素材后重试。`,
@@ -107,17 +140,21 @@ export async function placeTracksOnTimeline(
         }
         if (decoded !== null) {
           const sourceKey = clip.assetKey
+          const analysis = analysisFor(decoded)
           if (!envelopes.has(sourceKey)) {
             const samplesPerBucket = Math.round(decoded.sampleRate * PEAK_BUCKET_SECONDS)
-            envelopes.set(
-              sourceKey,
-              clip.source === 'bgm'
-                ? computeRms(decoded.channels, samplesPerBucket)
-                : computePeaks(decoded.channels, samplesPerBucket),
-            )
+            let envelope = clip.source === 'bgm' ? analysis.rmsEnvelope : analysis.peakEnvelope
+            if (envelope === undefined) {
+              envelope =
+                clip.source === 'bgm'
+                  ? computeRms(decoded.channels, samplesPerBucket)
+                  : computePeaks(decoded.channels, samplesPerBucket)
+              if (clip.source === 'bgm') analysis.rmsEnvelope = envelope
+              else analysis.peakEnvelope = envelope
+            }
+            envelopes.set(sourceKey, envelope)
           }
-          const gain =
-            laneGain * clipGain(decoded.channels, decoded.sampleRate, options.truePeakCeilingDbtp)
+          const gain = laneGain * clipGain(decoded, options.truePeakCeilingDbtp, analysis)
           const source = gain === 1 ? decoded : scaleDecoded(decoded, gain)
           const sourceFrames = source.channels[0]?.length ?? 0
 
@@ -125,6 +162,7 @@ export async function placeTracksOnTimeline(
             const sourceDuration = sourceFrames / source.sampleRate
             const clipEnd = clip.start + clip.duration
             for (let cursor = clip.start; cursor < clipEnd; cursor += sourceDuration) {
+              throwIfAborted(options.signal)
               const frames = Math.min(
                 sourceFrames,
                 Math.round(Math.min(clipEnd - cursor, clip.duration) * sampleRate),
@@ -181,10 +219,11 @@ async function buildMixedAudio(
   onProgress?: (done: number, total: number) => void,
   bgm: BgmSelection | null = null,
   tracks: TimelineAudioTrack[] = buildAudioTracks(timeline, bgm),
+  options: { cache?: DecodedAudioCache; signal?: AbortSignal } = {},
 ): Promise<MixedAudio> {
+  throwIfAborted(options.signal)
   const context = new AudioContext({ sampleRate: OUTPUT_SAMPLE_RATE })
   try {
-    const cache = new Map<string, DecodedAudio>()
     const placed = await placeTracksOnTimeline(
       tracks,
       timeline.totalDuration,
@@ -193,21 +232,26 @@ async function buildMixedAudio(
       {
         onProgress,
         truePeakCeilingDbtp: MAX_TRUE_PEAK_DBTP,
+        signal: options.signal,
         load: async (clip) => {
           const cacheKey = clip.assetKey
-          const cached = cache.get(cacheKey)
+          const cached = options.cache?.get(cacheKey)
           if (cached !== undefined) return cached
           try {
-            const response = await fetch(clip.url)
+            throwIfAborted(options.signal)
+            const response = await fetch(clip.url, { signal: options.signal })
             if (!response.ok) throw new Error('无法打开音频文件，请检查文件是否完整后重试。')
             const decodedBuffer = await context.decodeAudioData(await response.arrayBuffer())
+            throwIfAborted(options.signal)
             if (clip.customCharacter !== null && decodedBuffer.length === 0) {
               throw new Error('这段语音没有声音，请更换素材后重试。')
             }
             const decoded = toDecodedAudio(await resampleToOutput(decodedBuffer))
-            cache.set(cacheKey, decoded)
+            throwIfAborted(options.signal)
+            options.cache?.set(cacheKey, decoded)
             return decoded
           } catch (cause) {
+            if (options.signal?.aborted === true) throw cause
             if (clip.customCharacter === null) {
               const label = clip.source === 'bgm' ? '背景音乐' : '角色语音'
               throw new Error(`${label}无法播放，请检查素材包中的文件是否完整后重试。`, {
@@ -222,6 +266,7 @@ async function buildMixedAudio(
         },
       },
     )
+    throwIfAborted(options.signal)
 
     const output = context.createBuffer(
       OUTPUT_CHANNELS,
@@ -258,7 +303,9 @@ export function normalizeToTarget(
   targetLufs: number,
   maxTruePeakDbtp: number,
   envelopes: Map<string, PeakEnvelope> = new Map(),
+  signal?: AbortSignal,
 ): NormalizeResult {
+  throwIfAborted(signal)
   const before = measureBufferLoudness(buffer)
   const loudnessGain = Number.isFinite(before.integratedLufs)
     ? targetLufs - before.integratedLufs
@@ -270,6 +317,7 @@ export function normalizeToTarget(
   const factor = 10 ** (gainDb / 20)
 
   for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+    throwIfAborted(signal)
     const data = buffer.getChannelData(channel)
     for (let index = 0; index < data.length; index += 1) data[index] *= factor
   }
@@ -288,7 +336,14 @@ export async function generateNormalizedAudio(
   onProgress?: (done: number, total: number) => void,
   bgm: BgmSelection | null = null,
   tracks: TimelineAudioTrack[] = buildAudioTracks(timeline, bgm),
+  options: { cache?: DecodedAudioCache; signal?: AbortSignal } = {},
 ): Promise<NormalizeResult> {
-  const mixed = await buildMixedAudio(timeline, onProgress, bgm, tracks)
-  return normalizeToTarget(mixed.buffer, TARGET_LUFS, MAX_TRUE_PEAK_DBTP, mixed.envelopes)
+  const mixed = await buildMixedAudio(timeline, onProgress, bgm, tracks, options)
+  return normalizeToTarget(
+    mixed.buffer,
+    TARGET_LUFS,
+    MAX_TRUE_PEAK_DBTP,
+    mixed.envelopes,
+    options.signal,
+  )
 }
