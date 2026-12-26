@@ -1,0 +1,492 @@
+<template>
+  <wd-config-provider
+    :theme="mobileThemeState.theme"
+    :theme-config="MOBILE_THEME_CONFIG"
+    :custom-class="mobileThemeState.rootClass"
+    :custom-style="mobileThemeState.themeStyleText"
+  >
+    <view class="tab-page" :class="mobileThemeState.rootClass">
+      <view class="status-space"></view>
+      <scroll-view class="tab-scroll">
+        <view class="tab-content">
+          <view class="page-header">
+            <view class="page-header-row">
+              <view class="header-copy">
+                <text class="page-title">素材</text>
+                <text class="page-subtitle">选择素材包并检查其中的角色片段、语音、元素动画和背景音乐。</text>
+              </view>
+              <text
+                v-if="view !== null"
+                class="pill"
+                :class="isSelected && issues.length === 0 ? 'pill-success' : 'pill-warning'"
+              >
+                {{ isSelected && issues.length === 0 ? '检查通过' : accessLabel }}
+              </text>
+            </view>
+          </view>
+
+          <view v-if="loading && view === null" class="surface loading-card">
+            <text class="row-title">正在检查素材包…</text>
+          </view>
+
+          <view v-else-if="!isSelected" class="surface connect-card">
+            <view class="connect-mark">
+              <wd-icon name="folder-add" size="34" :color="mobileThemeState.colors.fg1" />
+            </view>
+            <text class="connect-title">尚未选择素材包</text>
+            <text class="connect-copy">
+              素材包需包含角色片段、角色语音、元素动画和背景音乐四类素材。
+            </text>
+            <text v-if="connectMessage !== ''" class="warning connect-message">{{ connectMessage }}</text>
+            <view class="connect-action">
+              <wd-button
+                type="primary"
+                size="medium"
+                icon="folder-add"
+                :text="chooseLabel"
+                :loading="busy"
+                block
+                @click="choose"
+              />
+            </view>
+          </view>
+
+          <view v-else>
+            <view class="surface package-card">
+              <view class="row">
+                <view class="package-icon">
+                  <wd-icon name="folder-add" size="24" :color="mobileThemeState.colors.fg1" />
+                </view>
+                <view class="row-copy">
+                  <text class="row-title">当前素材包</text>
+                  <text class="row-meta">上次检查：{{ scannedAtLabel }}</text>
+                </view>
+                <text class="change-link" @click="choose">{{ busy ? '正在更换…' : '更换' }}</text>
+              </view>
+            </view>
+
+            <view class="stats-card">
+              <view class="stats-row">
+                <view class="stat-cell stat-left">
+                  <text class="stat-number">{{ clipCount }}</text>
+                  <text class="stat-label">角色片段</text>
+                </view>
+                <view class="stat-cell">
+                  <text class="stat-number">{{ voiceCount }}</text>
+                  <text class="stat-label">角色语音</text>
+                </view>
+              </view>
+              <view class="stats-row stats-row-bottom">
+                <view class="stat-cell stat-left">
+                  <text class="stat-number">{{ elementCount }}</text>
+                  <text class="stat-label">元素动画</text>
+                </view>
+                <view class="stat-cell">
+                  <text class="stat-number">{{ bgmCount }}</text>
+                  <text class="stat-label">背景音乐</text>
+                </view>
+              </view>
+            </view>
+
+            <view
+              v-if="issues.length === 0"
+              class="notice notice-success check-summary"
+            >
+              <view class="summary-mark">
+                <wd-icon name="check-circle-fill" size="24" :color="mobileThemeState.colors.ok" />
+              </view>
+              <view class="summary-copy">
+                <text class="summary-title">四类素材均可用</text>
+                <text class="summary-meta">共 {{ availableTotal }} 个可用素材，未发现缺失或损坏。</text>
+              </view>
+              <text class="summary-action" @click="rescan">{{ busy ? '检查中' : '重新检查' }}</text>
+            </view>
+            <view v-else class="notice notice-warning check-summary">
+              <view class="summary-warning-mark">
+                <wd-icon name="exclamation-circle" size="24" :color="mobileThemeState.colors.warn" />
+              </view>
+              <view class="summary-copy">
+                <text class="summary-title warning">发现 {{ issues.length }} 个问题</text>
+                <text class="summary-meta">请查看下方说明，修正后重新检查。</text>
+              </view>
+              <text class="summary-action" @click="rescan">{{ busy ? '检查中' : '重新检查' }}</text>
+            </view>
+
+            <text v-if="message !== ''" class="notice notice-warning package-message">{{ message }}</text>
+
+            <view v-for="issue in issues" :key="issue.code + issue.message" class="notice notice-warning issue-item">
+              <text class="warning">{{ issue.message }}</text>
+            </view>
+
+            <view class="row between list-heading">
+              <text class="section-heading">角色片段</text>
+              <text class="list-count">{{ clips.length }} 个</text>
+            </view>
+
+            <view v-if="clips.length === 0" class="surface empty-assets">
+              <view class="empty-mark">
+                <wd-icon name="file-video" size="28" :color="mobileThemeState.colors.fg1" />
+              </view>
+              <text class="empty-title empty-assets-title">没有可用的角色片段</text>
+              <text class="empty-copy">请确认素材包中包含「角色片段」文件夹。</text>
+            </view>
+
+            <view v-else class="list-card">
+              <view
+                v-for="(asset, index) in clips"
+                :key="asset.id"
+                class="list-row"
+                :class="{ 'list-row-last': index === clips.length - 1 }"
+              >
+                <view class="asset-icon">
+                  <wd-icon name="video-camera" size="20" :color="mobileThemeState.colors.fg1" />
+                </view>
+                <view class="row-copy">
+                  <text class="row-title">{{ asset.character ?? asset.label }}</text>
+                  <text class="row-meta">视频素材 · 可用</text>
+                </view>
+                <text class="asset-duration">{{ asset.durationSeconds.toFixed(1) }} 秒</text>
+              </view>
+            </view>
+
+            <view v-if="unavailable.length > 0" class="unavailable-section">
+              <text class="section-heading">无法使用的素材</text>
+              <view class="list-card unavailable-card">
+                <view
+                  v-for="(asset, index) in unavailable"
+                  :key="asset.id"
+                  class="list-row"
+                  :class="{ 'list-row-last': index === unavailable.length - 1 }"
+                >
+                  <view class="row-copy">
+                    <text class="row-title">{{ asset.label }}</text>
+                    <text class="warning">素材暂时无法使用，请检查素材包是否完整。</text>
+                  </view>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+  </wd-config-provider>
+</template>
+
+<script setup lang="uts">
+import { computed, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import type {
+  LibraryAsset,
+  LibraryIssue,
+  LibraryView,
+} from '@teyvat-reel/platform-contracts'
+import {
+  MOBILE_THEME_CONFIG,
+  mobileThemeState,
+} from '@/features/mobile-theme'
+import {
+  chooseLibraryDirectory,
+  loadLibrary,
+  rescanLibrary,
+  toast,
+} from '@/features/mobile-services'
+
+const view = ref<LibraryView | null>(null)
+const busy = ref(false)
+const loading = ref(false)
+
+const isSelected = computed<boolean>(() => view.value?.access.state === 'granted')
+const chooseLabel = computed<string>(() => (isSelected.value ? '更换素材包' : '选择素材包'))
+const accessLabel = computed<string>(() => {
+  const state = view.value?.access.state ?? 'required'
+  if (state === 'granted') return '已选择'
+  if (state === 'unavailable') return '暂时不可用'
+  return '未选择'
+})
+const scannedAtLabel = computed<string>(() => {
+  const value = view.value?.scannedAt ?? ''
+  return value.length >= 10 ? value.slice(0, 10) : value
+})
+const message = computed<string>(() => view.value?.access.message ?? '')
+const connectMessage = computed<string>(() =>
+  view.value?.access.state === 'required' ? '' : message.value,
+)
+const issues = computed<LibraryIssue[]>(() => view.value?.issues ?? [])
+const clips = computed<LibraryAsset[]>(() => {
+  const current = view.value
+  if (current === null) return []
+  return current.items.filter((item) => item.kind === 'clip' && item.available)
+})
+const unavailable = computed<LibraryAsset[]>(() => {
+  const current = view.value
+  if (current === null) return []
+  return current.items.filter((item) => !item.available)
+})
+const clipCount = computed<number>(() => clips.value.length)
+const voiceCount = computed<number>(() => countKind('voice'))
+const elementCount = computed<number>(() => countKind('element'))
+const bgmCount = computed<number>(() => countKind('bgm'))
+const availableTotal = computed<number>(
+  () => clipCount.value + voiceCount.value + elementCount.value + bgmCount.value,
+)
+
+function countKind(kind: string): number {
+  const current = view.value
+  if (current === null) return 0
+  return current.items.filter((item) => item.kind === kind && item.available).length
+}
+
+async function refresh(): Promise<void> {
+  loading.value = true
+  const result = await loadLibrary()
+  loading.value = false
+  if (!result.ok) {
+    toast(result.error.message)
+    return
+  }
+  view.value = result.value
+}
+
+async function choose(): Promise<void> {
+  if (busy.value) return
+  busy.value = true
+  const result = await chooseLibraryDirectory()
+  busy.value = false
+  if (!result.ok) {
+    toast(result.error.message)
+    return
+  }
+  if (result.value === null) {
+    toast('未选择素材包')
+    return
+  }
+  view.value = result.value
+  toast('已切换素材包')
+}
+
+async function rescan(): Promise<void> {
+  if (busy.value) return
+  busy.value = true
+  const result = await rescanLibrary()
+  busy.value = false
+  if (!result.ok) {
+    toast(result.error.message)
+    return
+  }
+  view.value = result.value
+  toast('素材检查完成')
+}
+
+onShow(() => {
+  refresh()
+})
+</script>
+
+<style>
+.header-copy {
+  flex: 1;
+  margin-right: 18rpx;
+}
+.loading-card {
+  padding-top: 38rpx;
+  padding-bottom: 38rpx;
+}
+.connect-card {
+  margin-top: 4rpx;
+  padding-top: 44rpx;
+  padding-bottom: 38rpx;
+  align-items: center;
+}
+.connect-mark {
+  width: 108rpx;
+  height: 108rpx;
+  border-radius: 32rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+}
+.connect-title {
+  display: flex;
+  margin-top: 22rpx;
+  font-size: 32rpx;
+  font-weight: 700;
+  line-height: 46rpx;
+  color: var(--tr-fg-1);
+}
+.connect-copy {
+  display: flex;
+  max-width: 520rpx;
+  margin-top: 10rpx;
+  text-align: center;
+  font-size: 25rpx;
+  line-height: 40rpx;
+  color: var(--tr-fg-3);
+}
+.connect-message {
+  margin-top: 16rpx;
+  text-align: center;
+}
+.connect-action {
+  width: 360rpx;
+  margin-top: 28rpx;
+}
+.package-card {
+  margin-top: 4rpx;
+  padding-top: 22rpx;
+  padding-bottom: 22rpx;
+}
+.package-icon {
+  width: 76rpx;
+  height: 76rpx;
+  margin-right: 18rpx;
+  border-radius: 22rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+}
+.change-link {
+  padding: 14rpx 8rpx 14rpx 18rpx;
+  font-size: 25rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+}
+.stats-card {
+  margin-bottom: 20rpx;
+  border-radius: 26rpx;
+  background-color: var(--tr-bg-1);
+  border: 2rpx solid var(--tr-border-subtle);
+  overflow: hidden;
+}
+.stats-row {
+  flex-direction: row;
+}
+.stats-row-bottom {
+  border-top: 2rpx solid var(--tr-border-subtle);
+}
+.stat-cell {
+  width: 50%;
+  padding: 28rpx 26rpx;
+  box-sizing: border-box;
+}
+.stat-left {
+  border-right: 2rpx solid var(--tr-border-subtle);
+}
+.stat-number {
+  display: flex;
+  font-size: 52rpx;
+  font-weight: 700;
+  line-height: 64rpx;
+  color: var(--tr-fg-1);
+}
+.stat-label {
+  display: flex;
+  margin-top: 2rpx;
+  font-size: 24rpx;
+  line-height: 36rpx;
+  color: var(--tr-fg-3);
+}
+.check-summary {
+  margin-top: 0;
+  margin-bottom: 22rpx;
+  padding: 22rpx;
+  flex-direction: row;
+  align-items: center;
+}
+.summary-mark {
+  width: 50rpx;
+  height: 50rpx;
+  margin-right: 14rpx;
+  border-radius: 999rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-ok-bg);
+}
+.summary-warning-mark {
+  width: 50rpx;
+  height: 50rpx;
+  margin-right: 14rpx;
+  border-radius: 999rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-warn-bg);
+}
+.summary-copy {
+  flex: 1;
+  margin-right: 10rpx;
+}
+.summary-title {
+  display: flex;
+  font-size: 26rpx;
+  font-weight: 600;
+  line-height: 38rpx;
+  color: var(--tr-fg-1);
+}
+.summary-meta {
+  display: flex;
+  margin-top: 2rpx;
+  font-size: 22rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.summary-action {
+  padding: 16rpx 4rpx 16rpx 18rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+}
+.package-message,
+.issue-item {
+  margin-top: 0;
+  margin-bottom: 18rpx;
+}
+.list-heading {
+  padding: 14rpx 4rpx 16rpx;
+}
+.list-count {
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.empty-assets {
+  margin-top: 4rpx;
+  padding-top: 36rpx;
+  padding-bottom: 36rpx;
+  align-items: center;
+}
+.empty-mark {
+  width: 86rpx;
+  height: 86rpx;
+  border-radius: 26rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+}
+.empty-assets-title {
+  margin-top: 18rpx;
+}
+.asset-icon {
+  width: 66rpx;
+  height: 66rpx;
+  margin-right: 16rpx;
+  border-radius: 18rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+}
+.asset-duration {
+  padding: 6rpx 12rpx;
+  border-radius: 999rpx;
+  background-color: var(--tr-bg-3);
+  color: var(--tr-fg-2);
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+.unavailable-section {
+  margin-top: 28rpx;
+}
+.unavailable-card {
+  margin-top: 14rpx;
+}
+</style>

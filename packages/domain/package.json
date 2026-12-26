@@ -1,0 +1,32 @@
+{
+  "name": "@teyvat-reel/domain",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TeyvatReel 两端共享的领域规则与纯计算（无平台 API）",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./asset-identity": "./src/asset-identity.ts",
+    "./bgm": "./src/bgm.ts",
+    "./card-crop": "./src/card-crop.ts",
+    "./characters": "./src/characters.ts",
+    "./composition": "./src/composition.ts",
+    "./custom-library": "./src/custom-library.ts",
+    "./export-rules": "./src/export-rules.ts",
+    "./file-name": "./src/file-name.ts",
+    "./layout": "./src/layout.ts",
+    "./library": "./src/library.ts",
+    "./progress-bar": "./src/progress-bar.ts",
+    "./project": "./src/project.ts",
+    "./render-plan": "./src/render-plan.ts",
+    "./timeline": "./src/timeline.ts",
+    "./validation": "./src/validation.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

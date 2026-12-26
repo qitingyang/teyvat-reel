@@ -1,0 +1,14 @@
+{
+  "id": "teyvat-media",
+  "displayName": "TeyvatReel 媒体能力",
+  "version": "0.1.0",
+  "description": "TeyvatReel Android 端的素材包读取、预览与成片导出能力。",
+  "keywords": [
+    "TeyvatReel",
+    "uts",
+    "media3"
+  ],
+  "uni_modules": {
+    "dependencies": []
+  }
+}

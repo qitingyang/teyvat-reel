@@ -1,3 +1,14 @@
+packages:
+  - apps/desktop
+  - apps/mobile
+  - packages/*
+
 allowBuilds:
+  '@parcel/watcher': false
   electron: true
   electron-winstaller: false
+
+minimumReleaseAgeExclude:
+  - '@wot-ui/x@2.6.0'
+
+verifyDepsBeforeRun: false

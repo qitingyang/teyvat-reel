@@ -1,0 +1,28 @@
+appId: com.qitingyang.teyvat.reel
+productName: TeyvatReel
+npmRebuild: false
+publish:
+  provider: github
+  owner: qitingyang
+  repo: teyvat-reel
+  releaseType: draft
+directories:
+  output: dist
+files:
+  - out/**
+extraFiles:
+  - LICENSE
+  - THIRD_PARTY_NOTICES.txt
+win:
+  icon: build/icon.png
+  artifactName: ${productName}-${version}-win-${arch}.${ext}
+  target:
+    - nsis
+    - zip
+nsis:
+  artifactName: ${productName}-Setup-${version}.${ext}
+  oneClick: false
+  perMachine: false
+  selectPerMachineByDefault: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true

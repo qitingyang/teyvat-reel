@@ -1,0 +1,32 @@
+{
+  "name": "TeyvatReel",
+  "appid": "__UNI__TEYVATREEL",
+  "description": "TeyvatReel：角色演示合集创作",
+  "app": {
+    "defaultAppTheme": "auto"
+  },
+  "versionName": "0.3.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "uniStatistics": {
+    "enable": false
+  },
+  "uni-app-x": {
+    "vapor": true,
+    "styleIsolationVersion": "2",
+    "vapor-default-script-lang": "ts"
+  },
+  "app-android": {
+    "distribute": {
+      "minSdkVersion": 29,
+      "abiFilters": ["arm64-v8a"],
+      "icons": {
+        "hdpi": "build/icon-72.png",
+        "xxxhdpi": "build/icon-192.png",
+        "xxhdpi": "build/icon-144.png",
+        "xhdpi": "build/icon-96.png"
+      },
+      "targetSdkVersion": 36
+    }
+  }
+}

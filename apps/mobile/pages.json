@@ -1,0 +1,109 @@
+{
+  "easycom": {
+    "autoscan": true,
+    "custom": {
+      "^wd-(.*)": "@wot-ui/x/components/wd-$1/wd-$1.vue"
+    }
+  },
+  "pages": [
+    {
+      "path": "pages/home/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "项目",
+        "backgroundColor": "@pageBackgroundColor",
+        "backgroundColorContent": "@pageBackgroundColor"
+      }
+    },
+    {
+      "path": "pages/new-project/index",
+      "style": { "navigationBarTitleText": "新建项目" }
+    },
+    {
+      "path": "pages/library/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "素材",
+        "backgroundColor": "@pageBackgroundColor",
+        "backgroundColorContent": "@pageBackgroundColor"
+      }
+    },
+    {
+      "path": "pages/compose/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "编辑项目",
+        "backgroundColor": "@pageBackgroundColor",
+        "backgroundColorContent": "@pageBackgroundColor"
+      }
+    },
+    {
+      "path": "pages/preview/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "预览",
+        "backgroundColor": "@pageBackgroundColor",
+        "backgroundColorContent": "@pageBackgroundColor"
+      }
+    },
+    {
+      "path": "pages/export/index",
+      "style": { "navigationBarTitleText": "导出成片" }
+    },
+    {
+      "path": "pages/settings/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "设置",
+        "backgroundColor": "@pageBackgroundColor",
+        "backgroundColorContent": "@pageBackgroundColor"
+      }
+    },
+    {
+      "path": "pages/settings/licenses/index",
+      "style": { "navigationBarTitleText": "开源许可" }
+    },
+    {
+      "path": "pages/settings/license-detail/index",
+      "style": { "navigationBarTitleText": "许可详情" }
+    }
+  ],
+  "tabBar": {
+    "color": "@tabTextColor",
+    "selectedColor": "@tabSelectedColor",
+    "backgroundColor": "@tabBackgroundColor",
+    "borderStyle": "@tabBorderStyle",
+    "borderColor": "@tabBorderColor",
+    "fontSize": "11px",
+    "iconWidth": "26px",
+    "height": "58px",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "项目",
+        "iconPath": "static/tabbar/projects.png",
+        "selectedIconPath": "static/tabbar/projects-active.png"
+      },
+      {
+        "pagePath": "pages/library/index",
+        "text": "素材",
+        "iconPath": "static/tabbar/library.png",
+        "selectedIconPath": "static/tabbar/library-active.png"
+      },
+      {
+        "pagePath": "pages/settings/index",
+        "text": "设置",
+        "iconPath": "static/tabbar/settings.png",
+        "selectedIconPath": "static/tabbar/settings-active.png"
+      }
+    ]
+  },
+  "globalStyle": {
+    "navigationBarTextStyle": "@navigationBarTextStyle",
+    "navigationBarTitleText": "TeyvatReel",
+    "navigationBarBackgroundColor": "@navigationBarBackgroundColor",
+    "backgroundColor": "@pageBackgroundColor",
+    "backgroundColorContent": "@pageBackgroundColor",
+    "backgroundTextStyle": "@backgroundTextStyle"
+  }
+}

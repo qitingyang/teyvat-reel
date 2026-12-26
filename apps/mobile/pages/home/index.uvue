@@ -1,0 +1,521 @@
+<template>
+  <wd-config-provider
+    :theme="mobileThemeState.theme"
+    :theme-config="MOBILE_THEME_CONFIG"
+    :custom-class="mobileThemeState.rootClass"
+    :custom-style="mobileThemeState.themeStyleText"
+  >
+    <view class="tab-page" :class="mobileThemeState.rootClass">
+      <view class="status-space"></view>
+      <scroll-view class="tab-scroll">
+        <view class="tab-content">
+          <view class="page-header home-header">
+            <view class="page-header-row">
+              <text class="page-title home-title">项目</text>
+              <view class="new-button-wrap">
+                <wd-button
+                  type="primary"
+                  size="small"
+                  text="新建"
+                  block
+                  @click="newProject"
+                />
+              </view>
+            </view>
+          </view>
+
+          <view class="row between list-heading">
+            <text class="section-heading">全部项目</text>
+            <text v-if="items.length > 0" class="list-count">{{ items.length }} 个项目</text>
+          </view>
+
+          <text v-if="error !== ''" class="notice notice-danger error-text">{{ error }}</text>
+          <view v-if="busy && items.length === 0 && error === ''" class="home-state">
+            <text class="row-title">正在加载项目…</text>
+          </view>
+
+          <view v-if="!busy && items.length === 0 && error === ''" class="home-state home-empty">
+            <text class="empty-title">还没有项目</text>
+            <text class="empty-copy">新建项目后会显示在这里。</text>
+            <view class="empty-action">
+              <wd-button
+                type="primary"
+                size="small"
+                text="新建项目"
+                block
+                @click="newProject"
+              />
+            </view>
+          </view>
+
+          <view v-for="item in items" :key="item.id" class="project-card">
+            <view v-if="editingId === item.id" class="rename-card">
+              <text class="row-title">重命名项目</text>
+              <input
+                v-model="editingName"
+                class="input rename-input"
+                maxlength="40"
+                placeholder="项目新名称"
+              />
+              <view class="rename-actions">
+                <view class="rename-button-wrap">
+                  <wd-button
+                    type="primary"
+                    size="small"
+                    text="保存"
+                    :loading="renameBusy"
+                    block
+                    @click="saveRename(item.id)"
+                  />
+                </view>
+                <view class="rename-button-wrap">
+                  <wd-button
+                    type="info"
+                    variant="plain"
+                    size="small"
+                    text="取消"
+                    block
+                    @click="cancelRename"
+                  />
+                </view>
+              </view>
+            </view>
+
+            <view v-else>
+              <view class="project-body">
+                <view class="project-main">
+                  <view class="project-icon">
+                    <wd-icon name="video-camera" size="22" :color="mobileThemeState.colors.fg2" />
+                  </view>
+                  <view class="project-copy">
+                    <text class="project-name">{{ item.name }}</text>
+                    <text class="project-date">
+                      {{ item.travelerCount }} 位旅行者 · 更新于 {{ item.updatedAt.slice(0, 10) }}
+                    </text>
+                  </view>
+                </view>
+
+                <view
+                  v-if="item.error !== null"
+                  class="project-issue project-issue-error"
+                >
+                  <view class="project-issue-dot project-issue-dot-error"></view>
+                  <text class="project-issue-text project-issue-text-error">{{ item.error }}</text>
+                </view>
+                <view
+                  v-else-if="item.issueSummary !== ''"
+                  class="project-issue"
+                >
+                  <view class="project-issue-dot"></view>
+                  <text class="project-issue-text">{{ item.issueSummary }}</text>
+                </view>
+
+                <view class="card-actions">
+                  <view class="card-main-button">
+                    <wd-button
+                      type="info"
+                      variant="plain"
+                      size="small"
+                      text="打开"
+                      block
+                      @click="openProject(item.id, 'preview')"
+                    />
+                  </view>
+                  <view class="card-more-button" @click="openMore(item)">
+                    <wd-icon name="more-vertical" size="22" :color="mobileThemeState.colors.fg2" />
+                  </view>
+                </view>
+              </view>
+            </view>
+          </view>
+
+        </view>
+      </scroll-view>
+
+      <wd-action-sheet
+        v-model="actionSheetVisible"
+        title="项目操作"
+        :actions="projectActions"
+        cancel-text="取消"
+        @select="selectProjectAction"
+      />
+    </view>
+  </wd-config-provider>
+</template>
+
+<script setup lang="uts">
+import { computed, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import type { ProjectSummary } from '@teyvat-reel/domain'
+import type { LibraryView } from '@teyvat-reel/platform-contracts'
+import {
+  MOBILE_THEME_CONFIG,
+  mobileThemeState,
+} from '@/features/mobile-theme'
+import { inspectMobileProject } from '@/features/mobile-export-plan'
+import {
+  currentPlan,
+  deleteProject,
+  listProjectSummaries,
+  loadLibrary,
+  loadProject,
+  navigateTo,
+  renameProject,
+  resetMobileBgmAutoSelection,
+  setActiveProjectId,
+  toast,
+} from '@/features/mobile-services'
+
+type HomeProject = {
+  id: string
+  name: string
+  updatedAt: string
+  travelerCount: number
+  error: string | null
+  issueSummary: string
+}
+
+type ProjectAction = {
+  key: string
+  name: string
+  description: string
+  color: string
+}
+
+type ActionSelectPayload = {
+  item: ProjectAction
+  index: number
+}
+
+const items = ref<HomeProject[]>([])
+const busy = ref(false)
+const error = ref('')
+const editingId = ref('')
+const editingName = ref('')
+const renameBusy = ref(false)
+const actionSheetVisible = ref(false)
+const actionProjectId = ref('')
+
+const projectActions = computed<ProjectAction[]>(() => [
+  {
+    key: 'compose',
+    name: '编辑项目',
+    description: '选择角色、名片与画面节奏',
+    color: mobileThemeState.colors.fg1,
+  },
+  {
+    key: 'export',
+    name: '导出成片',
+    description: '调整导出设置并保存到相册',
+    color: mobileThemeState.colors.fg1,
+  },
+  {
+    key: 'rename',
+    name: '重命名',
+    description: '修改项目名称',
+    color: mobileThemeState.colors.fg1,
+  },
+  {
+    key: 'delete',
+    name: '删除项目',
+    description: '删除后无法恢复',
+    color: mobileThemeState.colors.err,
+  },
+])
+
+function toHomeProject(summary: ProjectSummary): HomeProject {
+  return {
+    id: summary.id,
+    name: summary.name,
+    updatedAt: summary.updatedAt,
+    travelerCount: summary.travelerCount,
+    error: summary.error,
+    issueSummary: '',
+  }
+}
+
+async function load(): Promise<void> {
+  busy.value = true
+  error.value = ''
+  const result = await listProjectSummaries()
+  if (!result.ok) {
+    busy.value = false
+    error.value = result.error.message
+    items.value = []
+    return
+  }
+
+  const libraryResult = await loadLibrary()
+  const libraryView: LibraryView | null = libraryResult.ok ? libraryResult.value : null
+  const libraryError = libraryResult.ok ? '' : libraryResult.error.message
+  const next: HomeProject[] = result.value.map((summary) => toHomeProject(summary))
+  for (let index = 0; index < next.length; index += 1) {
+    const item = next[index]
+    if (item.error !== null) continue
+    const loaded = await loadProject(item.id)
+    if (!loaded.ok) {
+      item.error = loaded.error.message
+      continue
+    }
+    if (libraryView === null || libraryView.access.state !== 'granted') {
+      item.issueSummary =
+        libraryView === null
+          ? (libraryError !== '' ? libraryError : '暂时无法检查素材包，请重新打开应用后再试。')
+          : (libraryView.access.message ?? '请先选择素材包。')
+      continue
+    }
+    const inspected = inspectMobileProject(loaded.value, libraryView)
+    if (!inspected.ok) {
+      item.issueSummary = inspected.error.message
+      continue
+    }
+    if (inspected.value.length > 0) {
+      const firstIssue = inspected.value[0]?.message ?? '项目还有未完成的内容。'
+      item.issueSummary =
+        inspected.value.length > 1
+          ? `${firstIssue}，另有 ${inspected.value.length - 1} 项待处理`
+          : firstIssue
+      continue
+    }
+    const planned = currentPlan(loaded.value, libraryView)
+    if (!planned.ok) {
+      item.issueSummary = planned.error.message
+      continue
+    }
+    item.issueSummary = ''
+  }
+  busy.value = false
+  items.value = next
+}
+
+async function refresh(): Promise<void> {
+  await load()
+}
+
+function newProject(): void {
+  navigateTo('/pages/new-project/index')
+}
+
+function openProject(id: string, target: string): void {
+  resetMobileBgmAutoSelection(id)
+  setActiveProjectId(id)
+  navigateTo(`/pages/${target}/index`)
+}
+
+function openMore(item: HomeProject): void {
+  actionProjectId.value = item.id
+  actionSheetVisible.value = true
+}
+
+function beginRename(item: HomeProject): void {
+  editingId.value = item.id
+  editingName.value = item.name
+}
+
+function cancelRename(): void {
+  editingId.value = ''
+  editingName.value = ''
+}
+
+async function saveRename(id: string): Promise<void> {
+  if (renameBusy.value) return
+  const name = editingName.value.trim()
+  if (name.length === 0) {
+    toast('项目名称不能为空')
+    return
+  }
+  renameBusy.value = true
+  const result = await renameProject(id, name)
+  renameBusy.value = false
+  if (!result.ok) {
+    toast(result.error.message)
+    return
+  }
+  cancelRename()
+  await refresh()
+}
+
+function confirmDelete(item: HomeProject): void {
+  uni.showModal({
+    title: '删除项目',
+    content: `确定删除项目「${item.name}」吗？该项目有 ${item.travelerCount} 位旅行者，删除后无法恢复。`,
+    confirmText: '删除',
+    confirmColor: mobileThemeState.colors.err,
+    success: async (res) => {
+      if (!res.confirm) return
+      const result = await deleteProject(item.id)
+      toast(result.ok ? '项目已删除' : result.error.message)
+      await refresh()
+    },
+  })
+}
+
+function selectProjectAction(payload: ActionSelectPayload): void {
+  const item = items.value.find((project) => project.id === actionProjectId.value)
+  actionSheetVisible.value = false
+  if (item === undefined) return
+  const key = payload.item.key
+  if (key === 'compose' || key === 'export') {
+    openProject(item.id, key)
+    return
+  }
+  if (key === 'rename') {
+    beginRename(item)
+    return
+  }
+  if (key === 'delete') confirmDelete(item)
+}
+
+onShow(() => {
+  load()
+})
+</script>
+
+<style>
+.home-header {
+  padding: 10rpx 4rpx 24rpx;
+}
+.home-title {
+  flex: 1;
+  margin-top: 0;
+  font-size: 46rpx;
+  line-height: 60rpx;
+}
+.new-button-wrap {
+  width: 128rpx;
+  margin-left: 20rpx;
+}
+.list-heading {
+  padding: 0 4rpx 18rpx;
+}
+.list-count {
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.error-text {
+  margin-top: 0;
+  margin-bottom: 20rpx;
+}
+.home-state {
+  margin-bottom: 20rpx;
+  padding: 30rpx 28rpx;
+  border-radius: 20rpx;
+  background-color: var(--tr-bg-1);
+  border: 2rpx solid var(--tr-border-subtle);
+  box-sizing: border-box;
+}
+.home-empty {
+  align-items: flex-start;
+}
+.empty-action {
+  width: 220rpx;
+  margin-top: 24rpx;
+}
+.project-card {
+  margin-bottom: 16rpx;
+  border-radius: 20rpx;
+  background-color: var(--tr-bg-1);
+  border: 2rpx solid var(--tr-border-subtle);
+  overflow: hidden;
+}
+.project-body {
+  padding: 24rpx;
+}
+.project-main {
+  flex-direction: row;
+  align-items: center;
+}
+.project-icon {
+  width: 84rpx;
+  height: 84rpx;
+  margin-right: 20rpx;
+  border-radius: 16rpx;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-control-bg);
+}
+.project-copy {
+  flex: 1;
+  min-width: 0;
+}
+.project-name {
+  display: flex;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 42rpx;
+  color: var(--tr-fg-1);
+}
+.project-date {
+  display: flex;
+  margin-top: 2rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 22rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.project-issue {
+  margin-top: 16rpx;
+  flex-direction: row;
+  align-items: flex-start;
+}
+.project-issue-dot {
+  width: 8rpx;
+  height: 8rpx;
+  margin-top: 12rpx;
+  margin-right: 12rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+  background-color: var(--tr-warn);
+}
+.project-issue-text {
+  flex: 1;
+  font-size: 22rpx;
+  line-height: 32rpx;
+  color: var(--tr-warn-muted);
+}
+.project-issue-dot-error {
+  background-color: var(--tr-err);
+}
+.project-issue-text-error {
+  color: var(--tr-err-active);
+}
+.card-actions {
+  margin-top: 20rpx;
+  flex-direction: row;
+  align-items: center;
+}
+.card-main-button {
+  flex: 1;
+  margin-right: 12rpx;
+}
+.card-more-button {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 14px;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-2);
+  border: 2rpx solid var(--tr-border);
+}
+.rename-card {
+  padding: 24rpx;
+}
+.rename-input {
+  margin-top: 18rpx;
+}
+.rename-actions {
+  margin-top: 18rpx;
+  flex-direction: row;
+}
+.rename-button-wrap {
+  flex: 1;
+  margin-right: 12rpx;
+}
+</style>

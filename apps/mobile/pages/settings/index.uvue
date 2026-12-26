@@ -1,0 +1,337 @@
+<template>
+  <wd-config-provider
+    :theme="mobileThemeState.theme"
+    :theme-config="MOBILE_THEME_CONFIG"
+    :custom-class="mobileThemeState.rootClass"
+    :custom-style="mobileThemeState.themeStyleText"
+  >
+    <view class="tab-page" :class="mobileThemeState.rootClass">
+      <view class="status-space"></view>
+      <scroll-view class="tab-scroll">
+        <view class="tab-content">
+          <view class="page-header">
+            <text class="page-title">设置</text>
+            <text class="page-subtitle">管理素材包、外观与应用信息。</text>
+          </view>
+
+          <text class="group-label">外观</text>
+          <view class="list-card">
+            <view class="list-row" @click="selectTheme('system')">
+              <view class="row-icon">
+                <wd-icon name="mobile" size="21" />
+              </view>
+              <view class="row-copy">
+                <text class="row-title">跟随系统</text>
+                <text class="row-meta">随设备外观自动切换</text>
+              </view>
+              <wd-icon
+                v-if="mobileThemeState.mode === 'system'"
+                name="check"
+                size="20"
+                :color="mobileThemeState.colors.primary"
+              />
+            </view>
+
+            <view class="list-row" @click="selectTheme('light')">
+              <view class="row-icon">
+                <wd-icon name="sun" size="21" />
+              </view>
+              <view class="row-copy">
+                <text class="row-title">浅色</text>
+                <text class="row-meta">明亮背景</text>
+              </view>
+              <wd-icon
+                v-if="mobileThemeState.mode === 'light'"
+                name="check"
+                size="20"
+                :color="mobileThemeState.colors.primary"
+              />
+            </view>
+
+            <view class="list-row list-row-last" @click="selectTheme('dark')">
+              <view class="row-icon">
+                <wd-icon name="moon" size="21" />
+              </view>
+              <view class="row-copy">
+                <text class="row-title">深色</text>
+                <text class="row-meta">深色背景</text>
+              </view>
+              <wd-icon
+                v-if="mobileThemeState.mode === 'dark'"
+                name="check"
+                size="20"
+                :color="mobileThemeState.colors.primary"
+              />
+            </view>
+          </view>
+
+          <text class="group-label">素材</text>
+          <view class="list-card">
+            <view class="list-row" @click="openLibrary">
+              <view class="row-icon">
+                <wd-icon name="folder-add" size="21" />
+              </view>
+              <view class="row-copy">
+                <text class="row-title">素材包</text>
+                <text class="row-meta">{{ accessDetail }}</text>
+              </view>
+              <text v-if="view !== null" class="pill" :class="isSelected ? 'pill-success' : 'pill-warning'">
+                {{ accessLabel }}
+              </text>
+              <view class="row-arrow">
+                <wd-icon name="arrow-right" size="16" :color="mobileThemeState.colors.fg3" />
+              </view>
+            </view>
+
+            <view class="list-row list-row-last" @click="rescan">
+              <view class="row-icon">
+                <wd-icon name="refresh" size="21" />
+              </view>
+              <view class="row-copy">
+                <text class="row-title">{{ busy ? '正在重新检查…' : '重新检查素材' }}</text>
+                <text class="row-meta">{{ checkedDetail }}</text>
+              </view>
+              <view class="row-arrow">
+                <wd-icon name="arrow-right" size="16" :color="mobileThemeState.colors.fg3" />
+              </view>
+            </view>
+          </view>
+
+          <text v-if="accessMessage !== ''" class="notice notice-warning settings-message">{{ accessMessage }}</text>
+
+          <text class="group-label group-space">导出与保存</text>
+          <view class="list-card">
+            <view class="list-row list-row-last">
+              <view class="row-icon">
+                <wd-icon name="file-video" size="21" />
+              </view>
+              <view class="row-copy">
+                <text class="row-title">成片保存位置</text>
+                <text class="row-meta">导出后保存到系统相册</text>
+              </view>
+              <text class="meta-value">手机相册</text>
+            </view>
+          </view>
+          <view class="surface-soft info-strip">
+            <view class="info-icon">
+              <wd-icon name="info-circle" size="18" />
+            </view>
+            <text class="info-copy">分辨率、帧率和视频码率可在导出页调整。</text>
+          </view>
+
+          <text class="group-label group-space">关于</text>
+          <view class="surface-elevated about-card">
+            <view class="row">
+              <view class="about-icon">
+                <wd-icon name="video-camera" size="26" />
+              </view>
+              <view class="about-heading">
+                <text class="about-name">TeyvatReel</text>
+                <text class="about-version">版本 {{ appVersion }}</text>
+              </view>
+            </view>
+            <text class="about-copy">把角色演示片段制作成「各元素最喜欢的角色」合集。</text>
+          </view>
+
+          <view class="list-card about-links">
+            <view class="list-row list-row-last" @click="openLicenses">
+              <view class="row-icon">
+                <wd-icon name="file-text" size="21" />
+              </view>
+              <view class="row-copy">
+                <text class="row-title">开源许可</text>
+                <text class="row-meta">第三方组件与许可信息</text>
+              </view>
+              <view class="row-arrow">
+                <wd-icon name="arrow-right" size="16" :color="mobileThemeState.colors.fg3" />
+              </view>
+            </view>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+  </wd-config-provider>
+</template>
+
+<script setup lang="uts">
+import { computed, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import type { LibraryView } from '@teyvat-reel/platform-contracts'
+import {
+  MOBILE_THEME_CONFIG,
+  mobileThemeState,
+  setMobileThemeMode,
+  type MobileThemeMode,
+} from '@/features/mobile-theme'
+import {
+  loadLibrary,
+  navigateTo,
+  rescanLibrary,
+  switchTab,
+  toast,
+} from '@/features/mobile-services'
+
+const view = ref<LibraryView | null>(null)
+const busy = ref(false)
+const themeBusy = ref(false)
+const appVersion = ref('0.3.0')
+
+const isSelected = computed<boolean>(() => view.value?.access.state === 'granted')
+const accessLabel = computed<string>(() => {
+  const state = view.value?.access.state ?? 'required'
+  if (state === 'granted') return '已选择'
+  if (state === 'unavailable') return '暂时不可用'
+  return '未选择'
+})
+const accessDetail = computed<string>(() => {
+  if (view.value === null) return '正在检查素材包…'
+  if (isSelected.value) return '素材可用'
+  return view.value.access.state === 'unavailable'
+    ? '素材包暂时不可用'
+    : '尚未选择素材包'
+})
+const accessMessage = computed<string>(() =>
+  view.value?.access.state === 'required' ? '' : (view.value?.access.message ?? ''),
+)
+const checkedDetail = computed<string>(() => {
+  const value = view.value?.scannedAt ?? ''
+  if (!isSelected.value || value.length < 10) return '选择素材包后可检查素材'
+  return `上次检查：${value.slice(0, 10)}`
+})
+
+const deviceInfo = uni.getAppBaseInfo()
+if (deviceInfo.appVersion.length > 0) appVersion.value = deviceInfo.appVersion
+
+async function load(): Promise<void> {
+  const library = await loadLibrary()
+  if (!library.ok) {
+    toast(library.error.message)
+    return
+  }
+  view.value = library.value
+}
+
+async function rescan(): Promise<void> {
+  if (busy.value) return
+  busy.value = true
+  const result = await rescanLibrary()
+  busy.value = false
+  if (!result.ok) {
+    toast(result.error.message)
+    return
+  }
+  view.value = result.value
+  toast('素材检查完成')
+}
+
+async function selectTheme(mode: MobileThemeMode): Promise<void> {
+  if (themeBusy.value || mobileThemeState.mode === mode) return
+  themeBusy.value = true
+  const applied = await setMobileThemeMode(mode)
+  themeBusy.value = false
+  if (!applied) toast('外观切换失败，请重试')
+}
+
+function openLibrary(): void {
+  switchTab('/pages/library/index')
+}
+
+function openLicenses(): void {
+  navigateTo('/pages/settings/licenses/index')
+}
+
+onShow(() => {
+  load()
+})
+</script>
+
+<style>
+.group-label {
+  display: flex;
+  padding: 6rpx 6rpx 16rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.group-space {
+  margin-top: 28rpx;
+}
+.row-arrow {
+  margin-left: 8rpx;
+}
+.settings-message {
+  margin-bottom: 22rpx;
+}
+.meta-value {
+  font-size: 25rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-2);
+}
+.info-strip {
+  margin-bottom: 0;
+  padding-top: 20rpx;
+  padding-bottom: 20rpx;
+  flex-direction: row;
+  align-items: center;
+}
+.info-icon {
+  width: 44rpx;
+  height: 44rpx;
+  margin-right: 12rpx;
+  border-radius: 999rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+}
+.info-copy {
+  flex: 1;
+  font-size: 23rpx;
+  line-height: 36rpx;
+  color: var(--tr-fg-2);
+}
+.about-card {
+  margin-bottom: 0;
+  padding-top: 32rpx;
+  padding-bottom: 28rpx;
+}
+.about-links {
+  margin-top: 22rpx;
+  margin-bottom: 0;
+}
+.about-icon {
+  width: 84rpx;
+  height: 84rpx;
+  margin-right: 18rpx;
+  border-radius: 24rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+  border: 2rpx solid var(--tr-border);
+}
+.about-heading {
+  flex: 1;
+}
+.about-name {
+  display: flex;
+  font-size: 36rpx;
+  font-weight: 700;
+  line-height: 46rpx;
+  color: var(--tr-fg-1);
+}
+.about-version {
+  display: flex;
+  margin-top: 2rpx;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.about-copy {
+  display: flex;
+  margin-top: 22rpx;
+  font-size: 25rpx;
+  line-height: 40rpx;
+  color: var(--tr-fg-2);
+}
+</style>

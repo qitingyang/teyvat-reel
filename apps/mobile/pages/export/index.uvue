@@ -1,0 +1,950 @@
+<template>
+  <wd-config-provider
+    :theme="mobileThemeState.theme"
+    :theme-config="MOBILE_THEME_CONFIG"
+    :custom-class="mobileThemeState.rootClass"
+    :custom-style="mobileThemeState.themeStyleText"
+  >
+    <scroll-view class="page detail-page" :class="mobileThemeState.rootClass">
+      <view v-if="loading" class="surface load-card">
+        <text class="section-heading">正在打开项目…</text>
+        <text class="muted load-copy">正在检查导出设置与素材。</text>
+      </view>
+      <view v-if="loadError !== ''" class="surface error-panel">
+        <view class="row">
+          <view class="error-mark">
+            <wd-icon name="exclamation-circle" size="23" :color="mobileThemeState.colors.err" />
+          </view>
+          <text class="section-heading">暂时无法导出</text>
+        </view>
+        <text class="error load-message">{{ loadError }}</text>
+      </view>
+
+      <view v-if="document !== null">
+        <view class="detail-heading">
+          <text class="eyebrow">EXPORT</text>
+          <text class="detail-title">{{ document.name }}</text>
+          <text class="detail-subtitle">确认画面尺寸、帧率与码率后即可导出。</text>
+        </view>
+
+        <view class="surface spec-card">
+          <view class="row between">
+            <text class="section-heading">本次导出设置</text>
+            <text v-if="preflightChecking" class="pill pill-warning">正在检查</text>
+            <text v-else-if="readyToExport" class="pill pill-success">可以导出</text>
+            <text v-else class="pill pill-warning">待完善</text>
+          </view>
+          <view class="spec-grid">
+            <view class="spec-item">
+              <text class="spec-label">输出尺寸</text>
+              <text class="spec-value">{{ resolutionSummary }}</text>
+            </view>
+            <view class="spec-item">
+              <text class="spec-label">帧率</text>
+              <text class="spec-value">{{ frameRateSummary }}</text>
+            </view>
+            <view class="spec-item">
+              <text class="spec-label">视频编码</text>
+              <text class="spec-value">{{ codecSummary }}</text>
+            </view>
+            <view class="spec-item">
+              <text class="spec-label">视频码率</text>
+              <text class="spec-value">{{ bitrateSummary }}</text>
+            </view>
+            <view class="spec-item">
+              <text class="spec-label">音频</text>
+              <text class="spec-value">AAC-LC · 192 kbps</text>
+            </view>
+            <view class="spec-item">
+              <text class="spec-label">总时长</text>
+              <text class="spec-value">{{ durationSummary }}</text>
+            </view>
+          </view>
+        </view>
+
+        <view v-if="resolutionAdjusted" class="notice notice-warning export-notice">
+          <view class="row">
+            <wd-icon name="exclamation-circle" size="19" :color="mobileThemeState.colors.warn" />
+            <text class="warning notice-copy">当前设备不支持 {{ targetWidth }} × {{ targetHeight }} 导出，已自动调整为 {{ resolutionSummary }}。成片将按此尺寸生成。</text>
+          </view>
+        </view>
+
+        <text class="group-label">导出设置</text>
+        <view class="list-card">
+          <view
+            class="list-row"
+            :class="{ 'setting-row-disabled': busy }"
+            @click="changeResolution"
+          >
+            <view class="row-icon">
+              <wd-icon name="video-camera" size="21" :color="mobileThemeState.colors.fg1" />
+            </view>
+            <view class="row-copy">
+              <text class="row-title">分辨率</text>
+              <text class="row-meta">选择画面尺寸</text>
+            </view>
+            <text class="setting-value">{{ resolutionLabel }}</text>
+            <wd-icon name="arrow-right" size="15" :color="mobileThemeState.colors.fg3" />
+          </view>
+          <view
+            class="list-row"
+            :class="{ 'setting-row-disabled': busy }"
+            @click="changeFrameRate"
+          >
+            <view class="row-icon">
+              <wd-icon name="play-circle" size="21" :color="mobileThemeState.colors.fg1" />
+            </view>
+            <view class="row-copy">
+              <text class="row-title">帧率</text>
+              <text class="row-meta">选择帧率</text>
+            </view>
+            <text class="setting-value">{{ document.exportSettings.frameRate }} fps</text>
+            <wd-icon name="arrow-right" size="15" :color="mobileThemeState.colors.fg3" />
+          </view>
+          <view
+            class="list-row list-row-last"
+            :class="{ 'setting-row-disabled': busy }"
+            @click="changeBitrate"
+          >
+            <view class="row-icon">
+              <wd-icon name="cloud-download" size="21" :color="mobileThemeState.colors.fg1" />
+            </view>
+            <view class="row-copy">
+              <text class="row-title">视频码率</text>
+              <text class="row-meta">选择视频码率</text>
+            </view>
+            <text class="setting-value">{{ bitrateLabel }}</text>
+            <wd-icon name="arrow-right" size="15" :color="mobileThemeState.colors.fg3" />
+          </view>
+        </view>
+
+        <view v-if="preflightNoticeMessage !== ''" class="notice notice-warning export-notice">
+          <view class="row">
+            <wd-icon
+              :name="preflightCheckingOnly ? 'info-circle' : 'exclamation-circle'"
+              size="19"
+              :color="preflightCheckingOnly ? mobileThemeState.colors.fg2 : mobileThemeState.colors.warn"
+            />
+            <text
+              class="warning notice-copy"
+              :class="{ 'notice-copy-muted': preflightCheckingOnly }"
+            >
+              {{ preflightNoticeMessage }}
+            </text>
+          </view>
+          <view v-if="preflightIssues.length > 0" class="export-issue-list">
+            <view
+              v-for="(issue, issueIndex) in visiblePreflightIssues"
+              :key="issue.code + '-' + issueIndex"
+              class="export-issue"
+            >
+              <view class="export-issue-dot"></view>
+              <text class="export-issue-text">{{ issue.message }}</text>
+            </view>
+            <text
+              v-if="preflightIssues.length > 4"
+              class="export-issue-toggle"
+              @click="toggleAllIssues"
+            >{{ allIssuesExpanded ? '收起问题列表' : '展开全部 ' + preflightIssues.length + ' 项' }}</text>
+          </view>
+        </view>
+        <view v-if="hasUnsavedResult" class="notice notice-warning export-notice">
+          <view class="row">
+            <wd-icon name="exclamation-circle" size="19" :color="mobileThemeState.colors.warn" />
+            <text class="warning notice-copy">请先保存当前成片，再开始新的导出。</text>
+          </view>
+        </view>
+
+        <view class="surface export-actions">
+          <view class="export-tip-row">
+            <view class="tip-icon">
+              <wd-icon name="info-circle" size="18" :color="mobileThemeState.colors.fg1" />
+            </view>
+            <text class="tip-copy">导出完成后可保存到系统相册；离开页面后导出仍会继续。</text>
+          </view>
+          <view class="action-row">
+            <view class="action-grow">
+              <wd-button
+                type="primary"
+                size="medium"
+                icon="cloud-download"
+                :text="exporting ? '正在导出' : '开始导出'"
+                :loading="busy || exporting"
+                :disabled="busy || loading || exporting || hasUnsavedResult || !readyToExport"
+                block
+                @click="start"
+              />
+            </view>
+            <view v-if="exporting" class="action-secondary">
+              <wd-button
+                type="info"
+                variant="plain"
+                size="medium"
+                text="取消导出"
+                block
+                @click="cancel"
+              />
+            </view>
+          </view>
+        </view>
+
+        <view v-if="task !== null" class="surface task-panel">
+          <view class="row between">
+            <text class="section-heading">导出进度</text>
+            <text
+              class="pill"
+              :class="task.status === 'failed' ? 'pill-danger' : (task.status === 'completed' ? 'pill-success' : (task.status === 'running' ? '' : 'pill-warning'))"
+            >{{ statusLabel(task.status) }}</text>
+          </view>
+          <view class="progress-track task-track">
+            <view class="progress-fill" :style="{ width: task.progress.percent + '%' }"></view>
+          </view>
+          <view class="row between task-progress-row">
+            <text class="progress-text">{{ task.progress.percent }}%</text>
+            <text class="progress-phase">{{ phaseLabel(task.progress.phase) }}</text>
+          </view>
+          <text v-if="task.status === 'cancelled'" class="muted task-copy">导出已取消，可以重新开始。</text>
+          <text v-if="task.error !== null" class="error task-copy">{{ task.error.message }}</text>
+
+          <view v-if="task.artifact !== null || task.exportedFile !== null" class="artifact">
+            <view class="artifact-mark">
+              <wd-icon
+                :name="task.exportedFile === null ? 'file-video' : 'check-circle-fill'"
+                size="24"
+                :color="task.exportedFile === null ? mobileThemeState.colors.fg1 : mobileThemeState.colors.ok"
+              />
+            </view>
+            <view class="artifact-copy">
+              <text class="artifact-title">{{ task.exportedFile === null ? '成片已生成' : '成片已保存' }}</text>
+              <text v-if="task.artifact !== null" class="artifact-meta">{{ task.artifact.width }} × {{ task.artifact.height }} · {{ task.artifact.durationSeconds.toFixed(2) }} 秒</text>
+              <text v-if="task.exportedFile !== null" class="ok artifact-saved">保存位置：手机相册</text>
+            </view>
+          </view>
+          <view v-if="task.status === 'completed' && task.exportedFile === null" class="save-action">
+            <wd-button
+              type="primary"
+              size="medium"
+              text="保存成片到相册"
+              :loading="savingResult"
+              :disabled="savingResult"
+              block
+              @click="saveResult"
+            />
+          </view>
+        </view>
+      </view>
+    </scroll-view>
+  </wd-config-provider>
+</template>
+
+<script setup lang="uts">
+import { computed, ref } from 'vue'
+import { onBackPress, onUnload } from '@dcloudio/uni-app'
+import {
+  BITRATE_PRESETS,
+  type ExportValidationIssue,
+  RESOLUTION_PRESETS,
+} from '@teyvat-reel/domain'
+import type {
+  ExportTaskSnapshot,
+  LibraryView,
+} from '@teyvat-reel/platform-contracts'
+import type { ProjectDocument } from '@teyvat-reel/project-format'
+import {
+  MOBILE_THEME_CONFIG,
+  mobileThemeState,
+} from '@/features/mobile-theme'
+import {
+  inspectMobileProject,
+  type MobileExportPlan,
+} from '@/features/mobile-export-plan'
+import {
+  activeProjectId,
+  cancelMobileExport,
+  cycleBitrate,
+  cycleFrameRate,
+  cycleResolution,
+  getMobileExportTask,
+  loadLibrary,
+  loadProject,
+  prepareMobileExport,
+  redirectTo,
+  saveDocumentDocument,
+  saveMobileExport,
+  startMobileExport,
+  toast,
+} from '@/features/mobile-services'
+
+const document = ref<ProjectDocument | null>(null)
+const task = ref<ExportTaskSnapshot | null>(null)
+const library = ref<LibraryView | null>(null)
+const plan = ref<MobileExportPlan | null>(null)
+const targetWidth = ref(0)
+const targetHeight = ref(0)
+const preflightIssues = ref<ExportValidationIssue[]>([])
+const loading = ref(false)
+const busy = ref(false)
+const savingResult = ref(false)
+const loadError = ref('')
+const preflightError = ref('')
+const planError = ref('')
+const preflightChecking = ref(false)
+const allIssuesExpanded = ref(false)
+let timer: number | null = null
+let pollGeneration = 0
+let preflightGeneration = 0
+let leaving = false
+const EXPORT_TASK_KEY_PREFIX = 'tr:activeExportTaskId:'
+
+const exporting = computed<boolean>(() => {
+  const current = task.value
+  return current !== null && (current.status === 'queued' || current.status === 'running')
+})
+const hasUnsavedResult = computed<boolean>(() => {
+  const current = task.value
+  return current !== null && current.status === 'completed' && current.exportedFile === null
+})
+const resolutionLabel = computed<string>(() => {
+  const id = document.value?.exportSettings.resolution
+  const preset = RESOLUTION_PRESETS.find((candidate) => candidate.id === id)
+  return preset?.label ?? '默认'
+})
+const bitrateLabel = computed<string>(() => {
+  const id = document.value?.exportSettings.bitratePreset
+  const preset = BITRATE_PRESETS.find((candidate) => candidate.id === id)
+  return preset?.label ?? '默认'
+})
+const visiblePreflightIssues = computed<ExportValidationIssue[]>(() => {
+  if (allIssuesExpanded.value) return preflightIssues.value
+  return preflightIssues.value.slice(0, 4)
+})
+const readyToExport = computed<boolean>(() => {
+  return (
+    document.value !== null &&
+    plan.value !== null &&
+    !preflightChecking.value &&
+    preflightError.value === '' &&
+    planError.value === '' &&
+    preflightIssues.value.length === 0
+  )
+})
+const preflightCheckingOnly = computed<boolean>(() => {
+  return (
+    preflightChecking.value &&
+    preflightError.value === '' &&
+    planError.value === '' &&
+    preflightIssues.value.length === 0
+  )
+})
+const preflightNoticeMessage = computed<string>(() => {
+  if (preflightCheckingOnly.value) return '正在检查项目、素材和设备是否支持导出…'
+  if (preflightError.value !== '') return preflightError.value
+  if (planError.value !== '') return planError.value
+  if (preflightIssues.value.length > 0) return `还有 ${preflightIssues.value.length} 项需要完善`
+  return ''
+})
+const resolutionAdjusted = computed<boolean>(() => {
+  const current = plan.value
+  return (
+    current !== null &&
+    targetWidth.value > 0 &&
+    targetHeight.value > 0 &&
+    (current.width !== targetWidth.value || current.height !== targetHeight.value)
+  )
+})
+const resolutionSummary = computed<string>(() => {
+  const current = plan.value
+  if (current === null) return preflightChecking.value ? '正在检查…' : '等待检查'
+  return `${current.width} × ${current.height}`
+})
+const frameRateSummary = computed<string>(() => {
+  const current = plan.value
+  return current === null ? '等待检查' : `${current.fps} fps`
+})
+const codecSummary = computed<string>(() => {
+  const current = plan.value
+  if (current === null) return '等待检查'
+  const codec = current.h264Codec
+  if (codec === 'avc1.64001F') return 'H.264 High 3.1'
+  if (codec === 'avc1.640028') return 'H.264 High 4.0'
+  if (codec === 'avc1.64002A') return 'H.264 High 4.2'
+  if (codec === 'avc1.640033') return 'H.264 High 5.1'
+  if (codec === 'avc1.640034') return 'H.264 High 5.2'
+  if (codec.startsWith('avc1.6400')) return 'H.264 High'
+  if (codec.startsWith('avc1.')) return 'H.264'
+  return '等待检查'
+})
+const bitrateSummary = computed<string>(() => {
+  const current = plan.value
+  return current === null ? '等待检查' : `${Math.round(current.videoBitrate / 1000)} kbps`
+})
+const durationSummary = computed<string>(() => {
+  const current = plan.value
+  return current === null ? '等待检查' : formatDuration(current.totalDuration)
+})
+
+function statusLabel(status: string): string {
+  if (status === 'queued') return '等待中'
+  if (status === 'running') return '导出中'
+  if (status === 'completed') return '已完成'
+  if (status === 'cancelled') return '已取消'
+  if (status === 'failed') return '导出失败'
+  return '处理中'
+}
+
+function phaseLabel(phase: string): string {
+  if (phase === 'preparing') return '准备导出'
+  if (phase === 'rendering') return '生成成片'
+  if (phase === 'saving') return '保存成片'
+  if (phase === 'done') return '完成'
+  return '处理中'
+}
+
+function formatDuration(seconds: number): string {
+  const totalTenths = Math.max(0, Math.round(seconds * 10))
+  const minutes = Math.floor(totalTenths / 600)
+  const secondsPart = Math.floor((totalTenths % 600) / 10)
+  const tenths = totalTenths % 10
+  return `${String(minutes).padStart(2, '0')}:${String(secondsPart).padStart(2, '0')}.${tenths}`
+}
+
+function stopPolling(): void {
+  pollGeneration += 1
+  if (timer !== null) {
+    clearTimeout(timer)
+    timer = null
+  }
+}
+
+function exportTaskKey(projectId: string): string {
+  return `${EXPORT_TASK_KEY_PREFIX}${projectId}`
+}
+
+function rememberedExportTaskId(projectId: string): string {
+  const raw = uni.getStorageSync(exportTaskKey(projectId))
+  return typeof raw === 'string' ? raw : ''
+}
+
+function rememberExportTask(projectId: string, taskId: string): void {
+  uni.setStorageSync(exportTaskKey(projectId), taskId)
+}
+
+function forgetExportTask(projectId: string, taskId: string): void {
+  if (rememberedExportTaskId(projectId) === taskId) {
+    uni.removeStorageSync(exportTaskKey(projectId))
+  }
+}
+
+function applyTask(snapshot: ExportTaskSnapshot, expectedTaskId: string, replaceExisting: boolean): void {
+  if (snapshot.taskId !== expectedTaskId) return
+  const current = task.value
+  if (!replaceExisting && current !== null && current.taskId !== snapshot.taskId) return
+  task.value = snapshot
+  if (snapshot.status !== 'queued' && snapshot.status !== 'running') stopPolling()
+  if (
+    snapshot.status === 'cancelled' ||
+    snapshot.status === 'failed' ||
+    snapshot.exportedFile !== null
+  ) {
+    forgetExportTask(snapshot.projectId, snapshot.taskId)
+  }
+}
+
+function startPolling(taskId: string): void {
+  if (leaving) return
+  stopPolling()
+  const generation = pollGeneration
+  const poll = async (): Promise<void> => {
+    if (leaving || generation !== pollGeneration) return
+    const result = await getMobileExportTask(taskId)
+    if (leaving || generation !== pollGeneration) return
+    if (!result.ok) {
+      stopPolling()
+      toast(result.error.message)
+      return
+    }
+    if (result.value.taskId !== taskId) return
+    applyTask(result.value, taskId, false)
+    if (result.value.status === 'queued' || result.value.status === 'running') {
+      timer = setTimeout(poll, 800)
+    }
+  }
+  timer = setTimeout(poll, 800)
+}
+
+async function restoreTask(projectId: string): Promise<void> {
+  const taskId = rememberedExportTaskId(projectId)
+  if (taskId === '') return
+  const restored = await getMobileExportTask(taskId)
+  if (leaving) return
+  if (!restored.ok) {
+    forgetExportTask(projectId, taskId)
+    return
+  }
+  if (restored.value.projectId !== projectId) {
+    forgetExportTask(projectId, taskId)
+    return
+  }
+  if (restored.value.taskId !== taskId) {
+    forgetExportTask(projectId, taskId)
+    return
+  }
+  applyTask(restored.value, taskId, false)
+  if (restored.value.status === 'queued' || restored.value.status === 'running') {
+    startPolling(restored.value.taskId)
+  }
+}
+
+async function load(): Promise<void> {
+  loading.value = true
+  loadError.value = ''
+  preflightError.value = ''
+  planError.value = ''
+  preflightIssues.value = []
+  plan.value = null
+  targetWidth.value = 0
+  targetHeight.value = 0
+  library.value = null
+  const id = activeProjectId()
+  if (id === null) {
+    loading.value = false
+    loadError.value = '请先从项目列表打开一个项目。'
+    return
+  }
+  const loaded = await loadProject(id)
+  if (leaving) return
+  if (!loaded.ok) {
+    loading.value = false
+    loadError.value = loaded.error.message
+    return
+  }
+  document.value = loaded.value
+  await restoreTask(loaded.value.id)
+  if (leaving) return
+  const loadedLibrary = await loadLibrary()
+  if (leaving) return
+  if (!loadedLibrary.ok) {
+    loading.value = false
+    preflightError.value = loadedLibrary.error.message
+    return
+  }
+  library.value = loadedLibrary.value
+  loading.value = false
+  await refreshPreflight()
+}
+
+async function refreshPreflight(): Promise<void> {
+  const generation = ++preflightGeneration
+  const current = document.value
+  if (current === null) {
+    preflightChecking.value = false
+    preflightIssues.value = []
+    plan.value = null
+    targetWidth.value = 0
+    targetHeight.value = 0
+    preflightError.value = ''
+    planError.value = ''
+    return
+  }
+  preflightChecking.value = true
+  preflightError.value = ''
+  planError.value = ''
+  allIssuesExpanded.value = false
+  const inspected = inspectMobileProject(current, library.value)
+  if (leaving || generation !== preflightGeneration) return
+  if (!inspected.ok) {
+    preflightIssues.value = []
+    plan.value = null
+    targetWidth.value = 0
+    targetHeight.value = 0
+    preflightError.value = inspected.error.message
+    preflightChecking.value = false
+    return
+  }
+  preflightIssues.value = inspected.value
+  if (inspected.value.length > 0) {
+    plan.value = null
+    targetWidth.value = 0
+    targetHeight.value = 0
+    preflightChecking.value = false
+    return
+  }
+  const prepared = await prepareMobileExport(current)
+  if (leaving || generation !== preflightGeneration) return
+  if (!prepared.ok) {
+    plan.value = null
+    targetWidth.value = 0
+    targetHeight.value = 0
+    planError.value = prepared.error.message
+    preflightChecking.value = false
+    return
+  }
+  plan.value = prepared.value.plan
+  targetWidth.value = prepared.value.targetWidth
+  targetHeight.value = prepared.value.targetHeight
+  preflightChecking.value = false
+}
+
+function toggleAllIssues(): void {
+  allIssuesExpanded.value = !allIssuesExpanded.value
+}
+
+async function persist(documentNext: ProjectDocument): Promise<boolean> {
+  busy.value = true
+  const saved = await saveDocumentDocument(documentNext)
+  if (!saved.ok) {
+    busy.value = false
+    toast(saved.error.message)
+    return false
+  }
+  document.value = saved.value
+  await refreshPreflight()
+  busy.value = false
+  return true
+}
+
+async function changeResolution(): Promise<void> {
+  const current = document.value
+  if (current === null || busy.value) return
+  await persist(cycleResolution(current))
+}
+
+async function changeFrameRate(): Promise<void> {
+  const current = document.value
+  if (current === null || busy.value) return
+  await persist(cycleFrameRate(current))
+}
+
+async function changeBitrate(): Promise<void> {
+  const current = document.value
+  if (current === null || busy.value) return
+  await persist(cycleBitrate(current))
+}
+
+async function start(): Promise<void> {
+  const current = document.value
+  if (current === null || loading.value || busy.value || exporting.value || hasUnsavedResult.value) {
+    if (hasUnsavedResult.value) toast('请先保存当前成片，再开始新的导出。')
+    return
+  }
+  if (!readyToExport.value) {
+    if (preflightChecking.value) {
+      toast('正在检查，请稍候。')
+      return
+    }
+    if (planError.value !== '') toast(planError.value)
+    else if (preflightError.value !== '') toast(preflightError.value)
+    else if (preflightIssues.value.length > 0) {
+      toast(preflightIssues.value[0]?.message ?? '请先完善项目再导出。')
+    } else toast('暂时无法开始导出，请稍后重试。')
+    return
+  }
+  busy.value = true
+  const preparedPlan = plan.value
+  if (preparedPlan === null) {
+    busy.value = false
+    toast('暂时无法开始导出，请稍后重试。')
+    return
+  }
+  const result = await startMobileExport(current, preparedPlan)
+  busy.value = false
+  if (!result.ok) {
+    preflightError.value = result.error.message
+    toast(result.error.message)
+    return
+  }
+  preflightError.value = ''
+  planError.value = ''
+  stopPolling()
+  rememberExportTask(current.id, result.value.taskId)
+  applyTask(result.value, result.value.taskId, true)
+  if (result.value.status === 'queued' || result.value.status === 'running') {
+    startPolling(result.value.taskId)
+  }
+}
+
+async function cancel(): Promise<void> {
+  const current = task.value
+  if (current === null) return
+  const taskId = current.taskId
+  const result = await cancelMobileExport(current.taskId)
+  if (leaving) return
+  if (!result.ok) {
+    toast(result.error.message)
+    return
+  }
+  applyTask(result.value, taskId, false)
+  toast('已取消导出')
+}
+
+async function saveResult(): Promise<void> {
+  const current = task.value
+  if (current === null || savingResult.value) return
+  const taskId = current.taskId
+  savingResult.value = true
+  const result = await saveMobileExport(current.taskId)
+  savingResult.value = false
+  if (leaving) return
+  if (!result.ok) {
+    toast(result.error.message)
+    return
+  }
+  applyTask(result.value, taskId, false)
+  await refreshPreflight()
+  toast('成片已保存到相册')
+}
+
+onUnload(() => {
+  leaving = true
+  stopPolling()
+})
+
+onBackPress(() => {
+  if (leaving) return false
+  returnToPreview()
+  return true
+})
+
+function returnToPreview(): void {
+  leaving = true
+  stopPolling()
+  redirectTo('/pages/preview/index')
+}
+
+load()
+</script>
+
+<style>
+.detail-page {
+  padding-bottom: 60rpx;
+}
+.load-card {
+  margin-top: 16rpx;
+  padding-top: 38rpx;
+  padding-bottom: 38rpx;
+}
+.load-copy {
+  margin-top: 10rpx;
+}
+.error-panel {
+  margin-top: 16rpx;
+}
+.error-mark {
+  width: 58rpx;
+  height: 58rpx;
+  margin-right: 14rpx;
+  border-radius: 18rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-err-bg);
+}
+.load-message {
+  margin-top: 16rpx;
+}
+.detail-heading {
+  padding: 8rpx 4rpx 24rpx;
+}
+.detail-title {
+  display: flex;
+  margin-top: 2rpx;
+  font-size: 44rpx;
+  font-weight: 700;
+  line-height: 58rpx;
+  color: var(--tr-fg-1);
+}
+.detail-subtitle {
+  display: flex;
+  margin-top: 6rpx;
+  font-size: 25rpx;
+  line-height: 40rpx;
+  color: var(--tr-fg-3);
+}
+.group-label {
+  display: flex;
+  padding: 0 6rpx 14rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.setting-row-disabled {
+  opacity: 0.62;
+}
+.setting-value {
+  margin-right: 8rpx;
+  font-size: 25rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+}
+.export-notice {
+  margin-top: 0;
+  margin-bottom: 20rpx;
+}
+.notice-copy {
+  flex: 1;
+  margin-left: 10rpx;
+}
+.notice-copy-muted {
+  color: var(--tr-fg-2);
+}
+.spec-card {
+  padding-top: 24rpx;
+  padding-bottom: 20rpx;
+}
+.spec-grid {
+  margin: 16rpx -8rpx -8rpx;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.spec-item {
+  width: 50%;
+  padding: 0 8rpx 16rpx;
+  box-sizing: border-box;
+}
+.spec-label {
+  display: flex;
+  font-size: 22rpx;
+  line-height: 32rpx;
+  color: var(--tr-fg-3);
+}
+.spec-value {
+  display: flex;
+  margin-top: 4rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  line-height: 38rpx;
+  color: var(--tr-fg-1);
+}
+.export-issue-list {
+  margin-top: 14rpx;
+  padding-top: 12rpx;
+  border-top: 2rpx solid var(--tr-warn-border);
+}
+.export-issue {
+  padding: 7rpx 0;
+  flex-direction: row;
+  align-items: flex-start;
+}
+.export-issue-dot {
+  width: 10rpx;
+  height: 10rpx;
+  margin-top: 12rpx;
+  margin-right: 12rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+  background-color: var(--tr-warn);
+}
+.export-issue-text {
+  flex: 1;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-1);
+}
+.export-issue-toggle {
+  padding-top: 10rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 34rpx;
+  color: var(--tr-warn);
+}
+.export-actions {
+  padding-top: 22rpx;
+  padding-bottom: 22rpx;
+}
+.export-tip-row {
+  flex-direction: row;
+  align-items: center;
+}
+.tip-icon {
+  width: 44rpx;
+  height: 44rpx;
+  margin-right: 12rpx;
+  border-radius: 999rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+}
+.tip-copy {
+  flex: 1;
+  font-size: 23rpx;
+  line-height: 36rpx;
+  color: var(--tr-fg-2);
+}
+.action-row {
+  margin-top: 20rpx;
+  flex-direction: row;
+  align-items: center;
+}
+.action-grow {
+  flex: 1;
+}
+.action-secondary {
+  width: 184rpx;
+  margin-left: 12rpx;
+}
+.task-panel {
+  padding-top: 26rpx;
+}
+.task-track {
+  margin-top: 22rpx;
+}
+.task-progress-row {
+  margin-top: 12rpx;
+}
+.progress-text {
+  font-size: 26rpx;
+  font-weight: 700;
+  line-height: 38rpx;
+  color: var(--tr-fg-1);
+}
+.progress-phase {
+  font-size: 23rpx;
+  line-height: 36rpx;
+  color: var(--tr-fg-3);
+}
+.task-copy {
+  margin-top: 12rpx;
+}
+.artifact {
+  margin-top: 24rpx;
+  padding: 22rpx;
+  flex-direction: row;
+  align-items: center;
+  border-radius: 20rpx;
+  background-color: var(--tr-ok-bg);
+  border: 2rpx solid var(--tr-ok-border);
+}
+.artifact-mark {
+  width: 62rpx;
+  height: 62rpx;
+  margin-right: 16rpx;
+  border-radius: 20rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-ok-bg-strong);
+}
+.artifact-copy {
+  flex: 1;
+}
+.artifact-title {
+  display: flex;
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 40rpx;
+  color: var(--tr-fg-1);
+}
+.artifact-meta {
+  display: flex;
+  margin-top: 3rpx;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.artifact-saved {
+  margin-top: 3rpx;
+}
+.save-action {
+  margin-top: 18rpx;
+}
+</style>

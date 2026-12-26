@@ -1,0 +1,193 @@
+<template>
+  <wd-config-provider
+    :theme="mobileThemeState.theme"
+    :theme-config="MOBILE_THEME_CONFIG"
+    :custom-class="mobileThemeState.rootClass"
+    :custom-style="mobileThemeState.themeStyleText"
+  >
+    <scroll-view class="page" :class="mobileThemeState.rootClass">
+      <view class="intro">
+        <text class="eyebrow">START A NEW REEL</text>
+        <text class="page-title">新建项目</text>
+        <text class="page-subtitle">先确定项目名称与旅行者人数，进入编辑页后再逐一选择角色。</text>
+      </view>
+
+      <view class="surface">
+        <text class="section-heading">项目名称</text>
+        <text class="field-hint">名称会显示在项目列表中。</text>
+        <input
+          v-model="projectName"
+          class="input name-input"
+          placeholder="例如：七元素角色精选"
+          maxlength="40"
+          :disabled="busy"
+        />
+
+        <view class="divider"></view>
+
+        <view class="picker-row">
+          <view class="row-copy">
+            <text class="row-title">旅行者人数</text>
+            <text class="row-meta">进入编辑后仍可调整人数、排列和旅行者名单。</text>
+          </view>
+          <picker
+            class="count-picker"
+            mode="selector"
+            :range="countLabels"
+            :value="countIndex"
+            :disabled="busy"
+            @change="selectCount"
+          >
+            <view class="count-control">
+              <text class="count-value">{{ travelerCount }} 位</text>
+              <wd-icon name="arrow-down" size="14" :color="mobileThemeState.colors.fg2" />
+            </view>
+          </picker>
+        </view>
+
+        <text v-if="error !== ''" class="error form-error">{{ error }}</text>
+      </view>
+
+      <view class="surface-soft plan-note">
+        <view class="note-icon">
+          <wd-icon name="info-circle" size="20" :color="mobileThemeState.colors.fg1" />
+        </view>
+        <view class="note-copy">
+          <text class="row-title">每位旅行者需要选择 7 个元素角色和 1 张名片</text>
+          <text class="row-meta">创建后可以继续补全。</text>
+        </view>
+      </view>
+
+      <wd-button
+        custom-class="create-button"
+        type="primary"
+        size="large"
+        icon="plus-circle"
+        text="创建并进入编辑"
+        :loading="busy"
+        :disabled="!canCreate"
+        block
+        @click="create"
+      />
+    </scroll-view>
+  </wd-config-provider>
+</template>
+
+<script setup lang="uts">
+import { computed, ref } from 'vue'
+import {
+  DEFAULT_TRAVELER_COUNT,
+  TRAVELER_COUNTS,
+} from '@teyvat-reel/domain'
+import {
+  MOBILE_THEME_CONFIG,
+  mobileThemeState,
+} from '@/features/mobile-theme'
+import {
+  createProject,
+  redirectTo,
+  setActiveProjectId,
+} from '@/features/mobile-services'
+
+const counts: number[] = [...TRAVELER_COUNTS]
+const countLabels: string[] = counts.map((count: number): string => `${count} 位旅行者`)
+const projectName = ref('')
+const travelerCount = ref<number>(DEFAULT_TRAVELER_COUNT)
+const busy = ref(false)
+const error = ref('')
+
+const countIndex = computed<number>(() => {
+  const index = counts.indexOf(travelerCount.value)
+  return index < 0 ? 0 : index
+})
+const canCreate = computed<boolean>(
+  () => !busy.value && projectName.value.trim().length > 0,
+)
+
+function selectCount(event: UniPickerChangeEvent): void {
+  const index = event.detail.value as number
+  if (index >= 0 && index < counts.length) {
+    travelerCount.value = counts[index]
+  }
+}
+
+async function create(): Promise<void> {
+  if (!canCreate.value) return
+  busy.value = true
+  error.value = ''
+  const result = await createProject(projectName.value.trim(), travelerCount.value)
+  busy.value = false
+  if (!result.ok) {
+    error.value = result.error.message
+    return
+  }
+  setActiveProjectId(result.value.id)
+  redirectTo('/pages/preview/index')
+}
+</script>
+
+<style>
+.intro {
+  padding: 10rpx 4rpx 30rpx;
+}
+.field-hint {
+  display: flex;
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  line-height: 38rpx;
+  color: var(--tr-fg-3);
+}
+.name-input {
+  margin-top: 18rpx;
+}
+.divider {
+  height: 2rpx;
+  margin: 26rpx 0;
+  background-color: var(--tr-border-subtle);
+}
+.picker-row {
+  flex-direction: row;
+  align-items: center;
+}
+.count-picker {
+  width: 184rpx;
+}
+.count-control {
+  height: 76rpx;
+  padding: 0 20rpx;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 16rpx;
+  background-color: var(--tr-control-bg);
+  box-sizing: border-box;
+}
+.count-value {
+  font-size: 27rpx;
+  font-weight: 600;
+  line-height: 38rpx;
+  color: var(--tr-fg-1);
+}
+.form-error {
+  margin-top: 20rpx;
+}
+.plan-note {
+  flex-direction: row;
+  align-items: flex-start;
+}
+.note-icon {
+  width: 54rpx;
+  height: 54rpx;
+  margin-right: 16rpx;
+  border-radius: 16rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-control-bg);
+}
+.note-copy {
+  flex: 1;
+}
+.create-button {
+  margin-top: 8rpx;
+}
+</style>

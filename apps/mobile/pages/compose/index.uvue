@@ -1,0 +1,2761 @@
+<template>
+  <wd-config-provider
+    :theme="mobileThemeState.theme"
+    :theme-config="MOBILE_THEME_CONFIG"
+    :custom-class="mobileThemeState.rootClass"
+    :custom-style="mobileThemeState.themeStyleText"
+  >
+    <view class="compose-shell" :class="mobileThemeState.rootClass">
+      <view class="compose-status-space"></view>
+      <view class="compose-topbar">
+        <view class="compose-topbar-side" @click="goBack">
+          <wd-icon name="arrow-left" size="23" :color="mobileThemeState.colors.fg1" />
+        </view>
+        <text class="compose-topbar-title">编辑项目</text>
+        <view class="compose-topbar-side"></view>
+      </view>
+      <view class="compose-root">
+        <scroll-view class="compose-scroll">
+        <view class="compose-content">
+          <view v-if="loadError !== ''" class="surface load-state">
+            <text class="section-heading">暂时无法打开项目</text>
+            <text class="error load-message">{{ loadError }}</text>
+          </view>
+          <view v-if="content === null && loadError === ''" class="surface load-state">
+              <text class="section-heading">正在加载项目…</text>
+              <text class="muted load-message">正在加载项目与名片…</text>
+          </view>
+
+          <view v-if="content !== null">
+            <view class="project-heading">
+              <view class="row between">
+                <text class="project-name">{{ documentName }}</text>
+                <text class="pill" :class="saveError !== '' ? 'pill-danger' : 'pill-success'">
+                  {{ saveError !== '' ? '保存失败' : saveLabel }}
+                </text>
+              </view>
+              <text class="project-subtitle">为每位旅行者选择七元素角色并设置名片</text>
+              <view class="progress-head">
+                <view class="progress-track heading-track">
+                  <view
+                    class="progress-fill"
+                    :style="{ width: pickProgressPercent + '%' }"
+                  ></view>
+                </view>
+                <text class="progress-count">{{ completedPickCount }} / {{ totalPickCount }} 位角色已选</text>
+              </view>
+            </view>
+
+            <view
+              class="notice preflight-note"
+              :class="readyForOutput ? 'notice-success' : 'notice-warning'"
+            >
+              <view class="completeness-row">
+                <view class="completeness-icon" :class="readyForOutput ? 'complete-icon-ready' : 'complete-icon-warning'">
+                  <wd-icon
+                    :name="readyForOutput ? 'check-circle' : 'exclamation-circle'"
+                    size="21"
+                    :color="readyForOutput ? mobileThemeState.colors.ok : mobileThemeState.colors.warn"
+                  />
+                </view>
+                <view class="completeness-copy">
+                  <text class="completeness-title" :class="readyForOutput ? 'ok' : 'warning'">
+                    {{ preflightTitle }}
+                  </text>
+                  <text class="completeness-text">{{ preflightSummary }}</text>
+                </view>
+                <text
+                  v-if="!readyForOutput && !preflightChecking"
+                  class="completeness-action warning"
+                  @click="focusFirstIssue"
+                >查看</text>
+              </view>
+              <view v-if="visiblePreflightIssues.length > 0" class="preflight-issues">
+                <view
+                  v-for="(issue, issueIndex) in visiblePreflightIssues"
+                  :key="issue.code + '-' + issueIndex"
+                  class="preflight-issue"
+                  @click="focusIssue(issueIndex)"
+                >
+                  <view class="preflight-issue-dot"></view>
+                  <text class="preflight-issue-text">{{ issue.message }}</text>
+                  <text class="preflight-issue-link">查看</text>
+                </view>
+                <text
+                  v-if="preflightIssues.length > 4"
+                  class="preflight-toggle"
+                  @click="toggleAllIssues"
+                >{{ allIssuesExpanded ? '收起问题列表' : '展开全部 ' + preflightIssues.length + ' 项' }}</text>
+              </view>
+            </view>
+
+            <view class="surface accordion-panel">
+              <view class="accordion-head" @click="togglePicture">
+                <view class="accordion-copy">
+                  <text class="row-title">画面与节奏</text>
+                  <text class="accordion-summary">
+                    {{ content.layout.columns }} × {{ content.layout.rows }} 排列 · 间距 {{ content.gap }} · 进度条{{ placementLabel(content.progressBarPlacement) }}
+                  </text>
+                </view>
+                <text class="accordion-action">{{ openPanel === 'picture' ? '收起' : '调整' }}</text>
+                <wd-icon
+                  :name="openPanel === 'picture' ? 'arrow-up' : 'arrow-down'"
+                  size="15"
+                  :color="mobileThemeState.colors.fg3"
+                />
+              </view>
+
+              <view v-if="openPanel === 'picture'" class="accordion-body">
+                <view class="field-block first-field">
+                  <view class="row between compact-field-row">
+                    <view class="compact-field-copy">
+                      <text class="field-label field-label-inline">人数</text>
+                      <text class="field-hint">已填 {{ content.travelers.length }} / {{ travelerCapacity }}</text>
+                    </view>
+                    <picker
+                      class="compose-count-picker"
+                      mode="selector"
+                      :range="countLabels"
+                      :value="countIndex"
+                      :disabled="saving"
+                      @change="selectTravelerCount"
+                    >
+                      <view class="compact-picker">
+                        <text class="compact-picker-value">{{ travelerCapacity }} 人</text>
+                        <wd-icon name="arrow-down" size="14" :color="mobileThemeState.colors.fg2" />
+                      </view>
+                    </picker>
+                  </view>
+                </view>
+
+                <view class="field-block">
+                  <text class="field-label">排列</text>
+                  <view class="layout-options">
+                    <view
+                      v-for="layout in layouts"
+                      :key="layout.columns + 'x' + layout.rows"
+                      class="layout-chip"
+                      :class="{
+                        'layout-chip-active':
+                          layout.columns === content.layout.columns &&
+                          layout.rows === content.layout.rows,
+                        'layout-chip-disabled': saving,
+                      }"
+                      @click="changeLayout(layout)"
+                    >
+                      <text class="layout-chip-text">{{ layout.columns }} × {{ layout.rows }}</text>
+                    </view>
+                  </view>
+                </view>
+
+                <view class="field-block">
+                  <view class="row between">
+                    <text class="field-label field-label-inline">卡片间距</text>
+                    <text class="field-value">{{ content.gap }}</text>
+                  </view>
+                  <view class="row">
+                    <view class="inline-action">
+                      <wd-button type="info" variant="plain" size="small" text="减小" @click="changeGap(-1)" />
+                    </view>
+                    <wd-button type="info" variant="plain" size="small" text="增大" @click="changeGap(1)" />
+                  </view>
+                </view>
+
+                <view class="field-block">
+                  <text class="field-label">元素顺序</text>
+                  <view class="order-list">
+                    <view
+                      v-for="(element, index) in content.elementOrder"
+                      :key="element"
+                      class="order-item"
+                    >
+                      <view class="element-badge order-badge" :style="{ backgroundColor: elementSoftColor(element) }">
+                        <text class="element-char" :style="{ color: elementColor(element) }">{{ element }}</text>
+                      </view>
+                      <text class="order-name">{{ element }}元素</text>
+                      <view class="inline-action">
+                        <wd-button
+                          type="info"
+                          variant="plain"
+                          size="small"
+                          text="上移"
+                          :disabled="index === 0"
+                          @click="reorderElement(index, -1)"
+                        />
+                      </view>
+                      <view>
+                        <wd-button
+                          type="info"
+                          variant="plain"
+                          size="small"
+                          text="下移"
+                          :disabled="index === content.elementOrder.length - 1"
+                          @click="reorderElement(index, 1)"
+                        />
+                      </view>
+                    </view>
+                  </view>
+                </view>
+
+                <view class="field-block">
+                  <text class="field-label">进度条</text>
+                  <view class="row between">
+                    <text class="row-meta">{{ placementLabel(content.progressBarPlacement) }}</text>
+                    <wd-button
+                      type="info"
+                      variant="plain"
+                      size="small"
+                      text="切换位置"
+                      :disabled="saving"
+                      @click="changePlacement"
+                    />
+                  </view>
+                </view>
+
+                <view class="field-block field-block-last">
+                  <view class="bgm-heading">
+                    <view class="bgm-copy">
+                      <text class="field-label bgm-field-label">背景音乐</text>
+                      <text class="bgm-name">{{ bgmName }}</text>
+                      <text class="bgm-status">{{ bgmStatus }}</text>
+                    </view>
+                    <view class="bgm-select">
+                      <wd-button
+                        type="info"
+                        variant="plain"
+                        size="small"
+                        text="选择音乐"
+                        :disabled="saving"
+                        @click="openBgmPicker"
+                      />
+                    </view>
+                  </view>
+                  <view class="bgm-volume-panel" :class="bgmEnabled ? '' : 'bgm-volume-panel-off'">
+                    <view class="bgm-volume-head">
+                      <text class="bgm-volume-label">音乐音量</text>
+                      <text class="bgm-volume-value">
+                        {{ bgmEnabled ? bgmGainDraft + ' dB' : '未启用' }}
+                      </text>
+                    </view>
+                    <wd-slider
+                      custom-class="bgm-slider"
+                      :model-value="bgmGainDraft"
+                      :min="-40"
+                      :max="0"
+                      :step="1"
+                      :active-color="mobileThemeState.colors.primary"
+                      :inactive-color="mobileThemeState.colors.border"
+                      popover-visible="never"
+                      :disabled="bgmVolumeDisabled"
+                      @change="changeBgmGain"
+                    />
+                    <view class="bgm-volume-scale">
+                      <text class="bgm-volume-scale-text">−40 dB</text>
+                      <text class="bgm-volume-scale-text">0 dB</text>
+                    </view>
+                  </view>
+                  <text class="manage-link" @click="openLibrary">管理素材包</text>
+                </view>
+              </view>
+            </view>
+
+            <view class="surface accordion-panel">
+              <view class="accordion-head" @click="toggleBatches">
+                <view class="accordion-copy">
+                  <text class="row-title">批次顺序</text>
+                  <text class="accordion-summary">{{ batchSummary }}</text>
+                </view>
+                <text class="accordion-action">{{ openPanel === 'batches' ? '收起' : '调整' }}</text>
+                <wd-icon
+                  :name="openPanel === 'batches' ? 'arrow-up' : 'arrow-down'"
+                  size="15"
+                  :color="mobileThemeState.colors.fg3"
+                />
+              </view>
+
+              <view v-if="openPanel === 'batches'" class="accordion-body">
+                <text class="batch-help">展开元素后可调整元素内角色批次；元素前后顺序在“画面与节奏”中调整。</text>
+                <view v-for="group in batchGroups" :key="group.element" class="batch-group">
+                  <view class="batch-group-head" @click="toggleBatchElement(group.element)">
+                    <view class="element-badge batch-element-badge" :style="{ backgroundColor: elementSoftColor(group.element) }">
+                      <text class="element-char" :style="{ color: elementColor(group.element) }">{{ group.element }}</text>
+                    </view>
+                    <text class="batch-element-name">{{ group.element }}元素</text>
+                    <text class="batch-count">{{ group.items.length }} 批</text>
+                    <text class="batch-toggle">{{ isBatchExpanded(group.element) ? '收起' : '展开' }}</text>
+                  </view>
+                  <view v-if="isBatchExpanded(group.element)" class="batch-body">
+                    <text v-if="group.items.length === 0" class="batch-empty">还没有旅行者选择这个元素的角色。</text>
+                    <view v-for="(item, itemIndex) in group.items" :key="item.key" class="batch-row">
+                      <text class="batch-index">{{ itemIndex + 1 }}</text>
+                      <text class="batch-name">{{ item.label }}</text>
+                      <text class="batch-picked">{{ item.count }} 人选择</text>
+                      <view class="batch-action">
+                        <wd-button
+                          type="info"
+                          variant="plain"
+                          size="small"
+                          text="上移"
+                          :disabled="saving || itemIndex === 0"
+                          @click="reorderBatch(group.element, item.key, -1)"
+                        />
+                      </view>
+                      <view class="batch-action-last">
+                        <wd-button
+                          type="info"
+                          variant="plain"
+                          size="small"
+                          text="下移"
+                          :disabled="saving || itemIndex === group.items.length - 1"
+                          @click="reorderBatch(group.element, item.key, 1)"
+                        />
+                      </view>
+                    </view>
+                  </view>
+                </view>
+              </view>
+            </view>
+
+            <view class="row between list-heading">
+              <text class="section-heading">旅行者</text>
+              <text class="list-count">{{ content.travelers.length }} / {{ travelerCapacity }} 位</text>
+            </view>
+
+            <view class="surface-soft traveler-add-panel">
+              <view class="traveler-add-row">
+                <input
+                  v-model="newTravelerName"
+                  class="input traveler-add-input"
+                  maxlength="20"
+                  placeholder="输入旅行者昵称"
+                  :disabled="saving"
+                />
+                <view class="traveler-add-action">
+                  <wd-button
+                    type="info"
+                    variant="plain"
+                    size="small"
+                    :text="addTravelerLabel"
+                    :disabled="saving || travelerSlotsFull || newTravelerName.trim() === ''"
+                    block
+                    @click="addNewTraveler"
+                  />
+                </view>
+              </view>
+              <text class="traveler-capacity-hint">{{ travelerCapacityHint }}</text>
+            </view>
+
+            <view v-if="content.travelers.length === 0" class="surface empty-travelers">
+              <text class="row-title">还没有旅行者</text>
+              <text class="row-meta">输入昵称添加旅行者，再为每位选择七个元素的角色与名片。</text>
+            </view>
+
+            <view
+              v-for="(traveler, index) in content.travelers"
+              :key="traveler.id"
+              class="traveler-card"
+              :class="{ 'traveler-card-open': isTravelerOpen(traveler.id) }"
+            >
+              <view class="traveler-head" @click="toggleTraveler(traveler.id)">
+                <view class="traveler-number">
+                  <text class="traveler-number-text">{{ travelerNumber(index) }}</text>
+                </view>
+                <view class="traveler-copy">
+                  <text class="traveler-title">旅行者 {{ index + 1 }}</text>
+                  <text class="traveler-subtitle">
+                    {{ traveler.name }} · 已选 {{ countPicks(traveler) }} / 7 个元素
+                  </text>
+                </view>
+                <view class="traveler-toggle">
+                  <wd-icon
+                    :name="isTravelerOpen(traveler.id) ? 'arrow-up' : 'arrow-down'"
+                    size="16"
+                    :color="mobileThemeState.colors.fg2"
+                  />
+                </view>
+              </view>
+
+              <view v-if="isTravelerOpen(traveler.id)" class="traveler-body">
+                <view class="traveler-tools">
+                  <text class="traveler-tools-label">顺序与名单</text>
+                  <view class="inline-action">
+                    <wd-button
+                      type="info"
+                      variant="plain"
+                      size="small"
+                      text="上移"
+                      :disabled="saving || index === 0"
+                      @click="moveTravelerBy(traveler.id, -1)"
+                    />
+                  </view>
+                  <view class="inline-action">
+                    <wd-button
+                      type="info"
+                      variant="plain"
+                      size="small"
+                      text="下移"
+                      :disabled="saving || index === content.travelers.length - 1"
+                      @click="moveTravelerBy(traveler.id, 1)"
+                    />
+                  </view>
+                  <wd-button
+                    type="danger"
+                    variant="plain"
+                    size="small"
+                    text="删除"
+                    :disabled="saving"
+                    @click="requestRemoveTraveler(traveler.id)"
+                  />
+                </view>
+                <view class="body-divider body-divider-first"></view>
+
+                <text class="subsection-label">昵称</text>
+                <input
+                  v-model="nameDrafts[index]"
+                  class="input nickname-input"
+                  maxlength="20"
+                  placeholder="旅行者昵称"
+                  :disabled="saving"
+                  @blur="commitNickname(index)"
+                  @confirm="commitNickname(index)"
+                />
+
+                <view class="body-divider"></view>
+
+                <view class="row between subsection-row">
+                  <text class="subsection-label subsection-label-tight">元素角色</text>
+                  <text class="subsection-meta">{{ countPicks(traveler) }} / 7 已选择</text>
+                </view>
+
+                <view class="picks-card">
+                  <view
+                    v-for="(element, pickIndex) in ELEMENTS"
+                    :key="element"
+                    class="pick-row"
+                    :class="{ 'pick-row-last': pickIndex === ELEMENTS.length - 1 }"
+                  >
+                    <view class="element-badge" :style="{ backgroundColor: elementSoftColor(element) }">
+                      <text class="element-char" :style="{ color: elementColor(element) }">{{ element }}</text>
+                    </view>
+                    <view class="pick-copy">
+                      <text class="pick-title">{{ element }}元素</text>
+                      <text
+                        class="pick-value"
+                        :class="{ 'pick-empty': pickLabel(traveler, element) === '未选择' }"
+                      >
+                        {{ pickLabel(traveler, element) }}
+                      </text>
+                    </view>
+                    <text class="pick-link" @click="openPicker(index, element)">
+                      {{ pickLabel(traveler, element) === '未选择' ? '选择角色' : '更换角色' }}
+                    </text>
+                  </view>
+                </view>
+
+                <text class="subsection-label card-section-label">名片 · 16:9</text>
+                <view v-if="cardPreview(traveler) !== ''" class="card-preview">
+                  <image
+                    class="card-thumb"
+                    :src="cardPreview(traveler)"
+                    mode="aspectFill"
+                  />
+                  <view class="card-copy">
+                    <text class="row-title">已选择名片</text>
+                    <text v-if="traveler.cardCrop !== undefined" class="row-meta">已保留原图，可重新裁剪。</text>
+                    <text v-else class="row-meta">16:9 画面已准备好。</text>
+                  </view>
+                </view>
+                <view v-else class="card-empty">
+                  <view class="card-empty-icon">
+                    <wd-icon name="file-image" size="22" :color="mobileThemeState.colors.fg1" />
+                  </view>
+                  <view class="card-copy">
+                    <text class="row-title">尚未选择名片</text>
+                    <text class="row-meta">选择图片后可按 16:9 裁剪。</text>
+                  </view>
+                </view>
+
+                <view class="button-wrap-group card-actions">
+                  <view class="button-cell">
+                    <wd-button
+                      type="info"
+                      variant="plain"
+                      size="small"
+                      :text="traveler.card === null ? '选择名片' : '更换名片'"
+                      :disabled="saving"
+                      @click="selectCard(index)"
+                    />
+                  </view>
+                  <view v-if="traveler.card !== null" class="button-cell">
+                    <wd-button
+                      type="info"
+                      variant="plain"
+                      size="small"
+                      text="裁剪名片"
+                      :disabled="saving"
+                      @click="recropCard(index)"
+                    />
+                  </view>
+                  <view v-if="traveler.card !== null" class="button-cell">
+                    <wd-button
+                      type="danger"
+                      variant="plain"
+                      size="small"
+                      text="移除"
+                      :disabled="saving"
+                      @click="clearCard(index)"
+                    />
+                  </view>
+                </view>
+                <text v-if="traveler.card === null" class="warning card-warning">选择名片后才能预览和导出。</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </scroll-view>
+
+      <view v-if="cropEditor !== null" class="crop-mask">
+        <scroll-view class="crop-scroll">
+          <view class="crop-dialog">
+            <view class="row between">
+              <text class="section-heading">裁剪名片</text>
+              <text class="pill pill-success">固定 16:9</text>
+            </view>
+            <text class="muted crop-help">拖动图片调整位置，使用按钮缩放。原图会保留，可随时重新裁剪。</text>
+            <view
+              class="crop-stage"
+              :style="cropStageStyle"
+              @touchstart="cropTouchStart"
+              @touchmove="cropTouchMove"
+            >
+              <image
+                class="crop-image"
+                :src="cropEditor.previewDataUri"
+                :style="cropImageStyle"
+                mode="scaleToFill"
+              />
+              <view class="crop-window" :style="cropWindowStyle"></view>
+            </view>
+            <view class="button-wrap-group crop-actions">
+              <view class="button-cell">
+                <wd-button
+                  type="info"
+                  variant="plain"
+                  size="small"
+                  text="缩小"
+                  :disabled="cropSaving"
+                  @click="changeCropZoom(-0.15)"
+                />
+              </view>
+              <view class="button-cell">
+                <wd-button
+                  type="info"
+                  variant="plain"
+                  size="small"
+                  text="放大"
+                  :disabled="cropSaving"
+                  @click="changeCropZoom(0.15)"
+                />
+              </view>
+              <view class="button-cell">
+                <wd-button type="info" variant="plain" size="small" text="居中" :disabled="cropSaving" @click="resetCrop" />
+              </view>
+            </view>
+            <view class="crop-confirm">
+              <view class="crop-confirm-primary">
+                <wd-button
+                  type="primary"
+                  size="medium"
+                  :text="cropSaving ? '正在保存…' : '应用裁剪'"
+                  :loading="cropSaving"
+                  block
+                  @click="confirmCrop"
+                />
+              </view>
+              <view class="crop-confirm-secondary">
+                <wd-button
+                  type="info"
+                  variant="plain"
+                  size="medium"
+                  text="取消"
+                  :disabled="cropSaving"
+                  block
+                  @click="cancelCrop"
+                />
+              </view>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+
+      <view v-if="pickerOpen" class="sheet-mask">
+        <view class="sheet-backdrop" @click="closePicker"></view>
+        <view class="picker-sheet">
+          <view class="picker-head">
+            <view class="picker-heading">
+              <text class="picker-title">{{ pickerElement }}元素角色</text>
+              <text class="picker-subtitle">{{ pickerTravelerName }} · 从素材包选择角色</text>
+            </view>
+            <view class="picker-close" @click="closePicker">
+              <wd-icon name="close" size="19" :color="mobileThemeState.colors.fg2" />
+            </view>
+          </view>
+
+          <view class="picker-search-row">
+            <wd-icon name="search" size="17" :color="mobileThemeState.colors.fg3" />
+            <input
+              v-model="pickerQuery"
+              class="picker-search-input"
+              placeholder="搜索角色"
+            />
+            <text
+              v-if="pickerQuery !== ''"
+              class="picker-search-clear"
+              @click="pickerQuery = ''"
+            >清空</text>
+          </view>
+
+          <scroll-view
+            class="picker-filter-scroll"
+            direction="horizontal"
+            :show-scrollbar="false"
+          >
+            <view class="picker-filters">
+              <view
+                v-for="filter in pickerFilters"
+                :key="filter"
+                class="picker-filter"
+                :class="{ 'picker-filter-active': pickerFilter === filter }"
+                :style="{
+                  backgroundColor: pickerFilter === filter ? pickerFilterTint(filter) : mobileThemeState.colors.bg2,
+                  borderColor: pickerFilter === filter ? pickerFilterAccent(filter) : mobileThemeState.colors.borderSubtle,
+                }"
+                @click="pickerFilter = filter"
+              >
+                <view
+                  class="picker-filter-dot"
+                  :style="{ backgroundColor: pickerFilterAccent(filter) }"
+                ></view>
+                <text
+                  class="picker-filter-label"
+                  :style="{ color: pickerFilter === filter ? mobileThemeState.colors.fg1 : mobileThemeState.colors.fg2 }"
+                >{{ filter === '全部' ? '全部' : filter + '元素' }}</text>
+              </view>
+            </view>
+          </scroll-view>
+
+          <scroll-view class="picker-list" direction="vertical">
+            <view v-if="filteredPickerChoices.length === 0" class="picker-empty">
+              <text class="row-title">没有可用角色</text>
+              <text class="row-meta">
+                {{ pickerQuery.trim() !== '' ? '换个关键词，或切换到全部元素。' : '当前筛选没有可用角色，可切换元素查看。' }}
+              </text>
+            </view>
+            <view
+              v-for="choice in filteredPickerChoices"
+              :key="choice.id"
+              class="picker-option"
+              :class="{ 'picker-option-active': currentPickerPick === choice.id }"
+              @click="selectPickerChoice(choice.id)"
+            >
+              <view class="picker-option-copy">
+                <text class="picker-option-name">{{ choice.label }}</text>
+                <text class="picker-option-meta">
+                  {{ choice.element === '' ? '其他' : choice.element + '元素' }} · {{ choice.hasVoice ? '有语音' : '无语音' }}
+                </text>
+              </view>
+              <wd-icon
+                v-if="currentPickerPick === choice.id"
+                name="check-circle-fill"
+                size="20"
+                :color="mobileThemeState.colors.ok"
+              />
+            </view>
+          </scroll-view>
+
+          <view class="picker-footer bottom-safe">
+            <view class="picker-clear-wrap">
+              <wd-button
+                type="info"
+                variant="plain"
+                size="small"
+                text="清除选择"
+                :disabled="saving || currentPickerPick === ''"
+                @click="clearPickerChoice"
+              />
+            </view>
+            <text class="picker-count">{{ filteredPickerChoices.length }} 个可用角色</text>
+          </view>
+        </view>
+      </view>
+      <wd-action-sheet
+        v-model="bgmPickerVisible"
+        title="选择背景音乐"
+        :actions="bgmActions"
+        cancel-text="取消"
+        @select="selectBgmAction"
+      />
+    </view>
+      </view>
+  </wd-config-provider>
+</template>
+
+<script setup lang="uts">
+import { computed, ref } from 'vue'
+import { onBackPress, onShow, onUnload } from '@dcloudio/uni-app'
+import {
+  DEFAULT_BGM_GAIN_DB,
+  ELEMENTS,
+  MAX_GAP,
+  MIN_GAP,
+  TRAVELER_COUNTS,
+  cardCropCenter,
+  cardCropFromView,
+  cardCropZoom,
+  centeredCardCrop,
+  layoutCapacity,
+  layoutsFor,
+  maxCardCropZoom,
+  type CardCrop,
+  type Element,
+  type ExportValidationIssue,
+  type GridLayout,
+  type Project,
+  type Traveler,
+} from '@teyvat-reel/domain'
+import type { LibraryAsset, LibraryView } from '@teyvat-reel/platform-contracts'
+import type { ProjectDocument } from '@teyvat-reel/project-format'
+import {
+  MOBILE_THEME_CONFIG,
+  mobileThemeState,
+} from '@/features/mobile-theme'
+import {
+  inspectMobileProject,
+  normalizeLegacyProjectPicks,
+} from '@/features/mobile-export-plan'
+import {
+  activeProjectId,
+  addTraveler,
+  applyBgm,
+  applyBgmGain,
+  applyGap,
+  applyLayout,
+  applyPick,
+  applyTravelerCard,
+  applyTravelerCount,
+  applyTravelerName,
+  batchOrderForElement,
+  characterDisplayName,
+  clipCharacterChoices,
+  cropMobileCardImage,
+  currentPlan,
+  cycleProgressPlacement,
+  ensureDefaultMobileBgm,
+  inspectMobileCardImage,
+  loadLibrary,
+  loadProject,
+  markMobileBgmSelectionHandled,
+  moveBatch,
+  moveElement,
+  moveTraveler,
+  pickMobileCardImage,
+  removeTraveler,
+  removeMobileCardImage,
+  redirectTo,
+  saveProjectContent,
+  switchTab,
+  toast,
+  type MobileCharacterChoice,
+} from '@/features/mobile-services'
+
+type CardCropEditor = {
+  travelerIndex: number
+  sourceFileName: string
+  imageWidth: number
+  imageHeight: number
+  previewDataUri: string
+  crop: CardCrop
+  centerX: number
+  centerY: number
+  zoom: number
+  isNewSource: boolean
+  dragStartX: number
+  dragStartY: number
+  dragStartCenterX: number
+  dragStartCenterY: number
+}
+
+type MobileBatchItem = {
+  key: string
+  label: string
+  count: number
+}
+
+type MobileBatchGroup = {
+  element: Element
+  items: MobileBatchItem[]
+}
+
+type BgmAction = {
+  key: string
+  name: string
+  description: string
+  color: string
+}
+
+type BgmActionSelectPayload = {
+  item: BgmAction
+  index: number
+}
+
+const pickerFilters: string[] = ['全部', '风', '火', '岩', '雷', '草', '水', '冰']
+
+const document = ref<ProjectDocument | null>(null)
+const content = ref<Project | null>(null)
+const view = ref<LibraryView | null>(null)
+const nameDrafts = ref<string[]>([])
+const cardPreviews = ref<Record<string, string>>({})
+const cropEditor = ref<CardCropEditor | null>(null)
+const cropSaving = ref(false)
+const loadError = ref('')
+const saveError = ref('')
+const saving = ref(false)
+const savedAt = ref('')
+const openPanel = ref('')
+const expandedTraveler = ref('')
+const preflightIssues = ref<ExportValidationIssue[]>([])
+const preflightError = ref('')
+const planError = ref('')
+const preflightChecking = ref(false)
+const allIssuesExpanded = ref(false)
+const newTravelerName = ref('')
+const expandedBatchElements = ref<Element[]>([])
+const pickerOpen = ref(false)
+const pickerTravelerIndex = ref(-1)
+const pickerElement = ref<Element>('风')
+const pickerFilter = ref('风')
+const pickerQuery = ref('')
+const bgmPickerVisible = ref(false)
+const bgmGainDraft = ref<number>(DEFAULT_BGM_GAIN_DB)
+
+const documentName = computed<string>(() => document.value?.name ?? '')
+const travelerCapacity = computed<number>(() => {
+  const current = content.value
+  return current === null ? 0 : layoutCapacity(current.layout)
+})
+const layouts = computed<GridLayout[]>(() => {
+  const current = content.value
+  return current === null ? [] : layoutsFor(layoutCapacity(current.layout))
+})
+const countOptions = computed<number[]>(() => {
+  const current = content.value
+  const minimum = current === null ? 0 : current.travelers.length
+  const options: number[] = []
+  for (const count of TRAVELER_COUNTS) {
+    if (count >= minimum) options.push(count)
+  }
+  return options
+})
+const countLabels = computed<string[]>(() =>
+  countOptions.value.map((count: number): string => `${count} 位旅行者`),
+)
+const countIndex = computed<number>(() => {
+  const index = countOptions.value.indexOf(travelerCapacity.value)
+  return index < 0 ? 0 : index
+})
+const travelerSlotsFull = computed<boolean>(() => {
+  const current = content.value
+  return current !== null && current.travelers.length >= travelerCapacity.value
+})
+const addTravelerLabel = computed<string>(() =>
+  travelerSlotsFull.value ? '已满' : '添加',
+)
+const travelerCapacityHint = computed<string>(() => {
+  const current = content.value
+  if (current === null) return ''
+  const empty = Math.max(0, travelerCapacity.value - current.travelers.length)
+  if (empty === 0) return `已填满 ${travelerCapacity.value} 个位置，可在上方“画面与节奏”中增加人数。`
+  return `还有 ${empty} 个空位，添加后可继续调整名单顺序。`
+})
+const saveLabel = computed<string>(() => {
+  if (saving.value) return '保存中…'
+  if (saveError.value !== '') return '保存失败'
+  if (savedAt.value !== '') return '已保存 ' + savedAt.value
+  return '已保存'
+})
+const preflightTitle = computed<string>(() => {
+  if (preflightChecking.value) return '正在检查'
+  if (preflightError.value !== '') return '需要检查素材包'
+  if (planError.value !== '') return '暂时无法生成成片'
+  const count = preflightIssues.value.length
+  if (count === 0) return '检查通过'
+  return `还有 ${count} 项待处理`
+})
+const preflightSummary = computed<string>(() => {
+  if (preflightChecking.value) return '正在检查人数、名片、角色与背景音乐。'
+  if (preflightError.value !== '') return preflightError.value
+  if (planError.value !== '') return planError.value
+  if (preflightIssues.value.length > 0) return '点击问题可定位到对应旅行者或画面设置。'
+  return '项目已填写完整，可以预览和导出。'
+})
+const visiblePreflightIssues = computed<ExportValidationIssue[]>(() => {
+  if (allIssuesExpanded.value) return preflightIssues.value
+  return preflightIssues.value.slice(0, 4)
+})
+const bgmName = computed<string>(() => {
+  const current = content.value
+  if (current === null || current.bgm === null) return '不使用背景音乐'
+  return current.bgm
+})
+const bgmStatus = computed<string>(() => {
+  const current = content.value
+  if (current === null || current.bgm === null) return '导出时不添加背景音乐'
+  const available = bgmChoices().some((asset) => asset.label === current.bgm)
+  return available ? '已用于预览和导出' : '当前音乐不在素材包中，请重新选择'
+})
+const bgmEnabled = computed<boolean>(() => {
+  const current = content.value
+  return current !== null && current.bgm !== null
+})
+const bgmVolumeDisabled = computed<boolean>(() => {
+  const current = content.value
+  return saving.value || current === null || current.bgm === null
+})
+const bgmActions = computed<BgmAction[]>(() => {
+  const current = content.value
+  const actions: BgmAction[] = [
+    {
+      key: 'none',
+      name: '不使用背景音乐',
+      description: current !== null && current.bgm === null ? '当前选择' : '关闭背景音乐',
+      color: mobileThemeState.colors.fg1,
+    },
+  ]
+  for (const asset of bgmChoices()) {
+    const selected = current !== null && current.bgm === asset.label
+    actions.push({
+      key: `bgm:${asset.label}`,
+      name: asset.label,
+      description: selected ? '当前使用' : '选择这首背景音乐',
+      color: mobileThemeState.colors.fg1,
+    })
+  }
+  return actions
+})
+const readyForOutput = computed<boolean>(() => {
+  const current = document.value
+  return (
+    current !== null &&
+    !preflightChecking.value &&
+    preflightError.value === '' &&
+    planError.value === '' &&
+    preflightIssues.value.length === 0
+  )
+})
+const pickerChoices = computed<MobileCharacterChoice[]>(() => clipCharacterChoices(view.value))
+const filteredPickerChoices = computed<MobileCharacterChoice[]>(() => {
+  const query = pickerQuery.value.trim().toLowerCase()
+  const filter = pickerFilter.value
+  const result: MobileCharacterChoice[] = []
+  for (const choice of pickerChoices.value) {
+    const matchesFilter = filter === '全部' || choice.element === filter
+    const matchesQuery = query === '' || choice.label.toLowerCase().includes(query)
+    if (matchesFilter && matchesQuery) result.push(choice)
+  }
+  return result
+})
+const currentPickerPick = computed<string>(() => {
+  const current = content.value
+  const index = pickerTravelerIndex.value
+  if (current === null || index < 0) return ''
+  return current.travelers[index]?.picks[pickerElement.value] ?? ''
+})
+const pickerTravelerName = computed<string>(() => {
+  const current = content.value
+  const index = pickerTravelerIndex.value
+  if (current === null || index < 0) return ''
+  return current.travelers[index]?.name ?? ''
+})
+const batchGroups = computed<MobileBatchGroup[]>(() => {
+  const current = content.value
+  if (current === null) return []
+  const groups: MobileBatchGroup[] = []
+  for (const element of current.elementOrder) {
+    const counts: Record<string, number> = {}
+    for (const traveler of current.travelers) {
+      const character = (traveler.picks[element] ?? '').trim()
+      if (character === '') continue
+      counts[character] = (counts[character] ?? 0) + 1
+    }
+    const items: MobileBatchItem[] = []
+    for (const character of batchOrderForElement(current, element, view.value)) {
+      items.push({
+        key: character,
+        label: characterDisplayName(character, view.value),
+        count: counts[character] ?? 0,
+      })
+    }
+    groups.push({ element, items })
+  }
+  return groups
+})
+const batchSummary = computed<string>(() => {
+  const current = content.value
+  if (current === null) return ''
+  let activeGroups = 0
+  for (const group of batchGroups.value) {
+    if (group.items.length > 0) activeGroups += 1
+  }
+  if (activeGroups === 0) return `${current.travelers.length} 位旅行者 · 尚未设置角色顺序`
+  return `${current.travelers.length} 位旅行者 · 已设置 ${activeGroups} 个元素的角色顺序`
+})
+const totalPickCount = computed<number>(() => {
+  const current = content.value
+  return current === null ? 0 : current.travelers.length * ELEMENTS.length
+})
+const completedPickCount = computed<number>(() => {
+  const current = content.value
+  if (current === null) return 0
+  let count = 0
+  for (const traveler of current.travelers) {
+    count += countPicks(traveler)
+  }
+  return count
+})
+const pickProgressPercent = computed<number>(() => {
+  if (totalPickCount.value <= 0) return 0
+  return Math.round((completedPickCount.value / totalPickCount.value) * 100)
+})
+const cropStageWidth = computed<number>(() => uni.rpx2px(640))
+const cropStageHeight = computed<number>(() => {
+  const editor = cropEditor.value
+  if (editor === null) return 0
+  return (cropStageWidth.value * editor.imageHeight) / editor.imageWidth
+})
+const cropStageStyle = computed<string>(() => {
+  return `width:${cropStageWidth.value}px;height:${cropStageHeight.value}px;`
+})
+const cropImageStyle = computed<string>(() => cropStageStyle.value)
+const cropWindowStyle = computed<string>(() => {
+  const editor = cropEditor.value
+  if (editor === null) return ''
+  const crop = editor.crop
+  return `left:${crop.x * cropStageWidth.value}px;top:${crop.y * cropStageHeight.value}px;width:${crop.width * cropStageWidth.value}px;height:${crop.height * cropStageHeight.value}px;`
+})
+
+function formatTime(): string {
+  const now = new Date()
+  const h = String(now.getHours()).padStart(2, '0')
+  const m = String(now.getMinutes()).padStart(2, '0')
+  const s = String(now.getSeconds()).padStart(2, '0')
+  return `${h}:${m}:${s}`
+}
+
+async function load(): Promise<void> {
+  loadError.value = ''
+  preflightError.value = ''
+  planError.value = ''
+  preflightIssues.value = []
+  const id = activeProjectId()
+  if (id === null) {
+    loadError.value = '请先从项目列表打开一个项目。'
+    return
+  }
+  const loaded = await loadProject(id)
+  if (!loaded.ok) {
+    loadError.value = loaded.error.message
+    return
+  }
+  const library = await loadLibrary()
+  let nextDocument: ProjectDocument = loaded.value
+  if (library.ok) {
+    view.value = library.value
+    const ensured = await ensureDefaultMobileBgm(loaded.value, library.value)
+    if (ensured.ok) {
+      nextDocument = ensured.value
+    } else {
+      toast(ensured.error.message)
+    }
+    nextDocument = {
+      ...nextDocument,
+      content: normalizeLegacyProjectPicks(nextDocument.content, library.value),
+    }
+  } else {
+    view.value = null
+  }
+  document.value = nextDocument
+  content.value = nextDocument.content
+  bgmGainDraft.value = nextDocument.content.bgmGainDb
+  nameDrafts.value = nextDocument.content.travelers.map((traveler) => traveler.name)
+  if (
+    expandedTraveler.value === '' ||
+    !nextDocument.content.travelers.some((traveler) => traveler.id === expandedTraveler.value)
+  ) {
+    expandedTraveler.value = nextDocument.content.travelers[0]?.id ?? ''
+  }
+  await refreshCardPreviews()
+  await refreshPreflight()
+}
+
+async function refreshPreflight(): Promise<void> {
+  const doc = document.value
+  if (doc === null) {
+    preflightIssues.value = []
+    preflightError.value = ''
+    planError.value = ''
+    return
+  }
+  preflightChecking.value = true
+  preflightError.value = ''
+  planError.value = ''
+  allIssuesExpanded.value = false
+  const currentView = view.value
+  const inspected = inspectMobileProject(doc, currentView)
+  if (!inspected.ok) {
+    preflightIssues.value = []
+    preflightError.value = inspected.error.message
+    preflightChecking.value = false
+    return
+  }
+  preflightIssues.value = inspected.value
+  if (inspected.value.length === 0) {
+    const planned = currentPlan(doc, currentView)
+    planError.value = planned.ok ? '' : planned.error.message
+  }
+  preflightChecking.value = false
+}
+
+async function refreshCardPreviews(): Promise<void> {
+  const current = content.value
+  if (current === null) {
+    cardPreviews.value = {}
+    return
+  }
+  const previews: Record<string, string> = {}
+  for (const traveler of current.travelers) {
+    if (traveler.card === null) continue
+    const inspected = await inspectMobileCardImage(traveler.card)
+    if (inspected.ok) previews[traveler.id] = inspected.value.previewDataUri
+  }
+  cardPreviews.value = previews
+}
+
+function cardPreview(traveler: Traveler): string {
+  return cardPreviews.value[traveler.id] ?? ''
+}
+
+function pickLabel(traveler: Traveler, element: Element): string {
+  const key = traveler.picks[element]
+  if (key === undefined || key === '') return '未选择'
+  const current = view.value
+  if (current === null) return key
+  const asset = current.items.find(
+    (item) =>
+      item.kind === 'clip' &&
+      (item.character === key || item.id === key),
+  )
+  if (asset === undefined) return '素材不可用'
+  return asset.character ?? asset.label
+}
+
+function countPicks(traveler: Traveler): number {
+  return ELEMENTS.filter((element) => (traveler.picks[element] ?? '') !== '').length
+}
+
+function travelerNumber(index: number): string {
+  return String(index + 1).padStart(2, '0')
+}
+
+function elementColor(element: Element): string {
+  const colors = mobileThemeState.colors
+  if (element === '风') return colors.elAnemo
+  if (element === '岩') return colors.elGeo
+  if (element === '雷') return colors.elElectro
+  if (element === '草') return colors.elDendro
+  if (element === '水') return colors.elHydro
+  if (element === '火') return colors.elPyro
+  return colors.elCryo
+}
+
+function elementSoftColor(element: Element): string {
+  const colors = mobileThemeState.colors
+  if (element === '风') return colors.elAnemoTint
+  if (element === '岩') return colors.elGeoTint
+  if (element === '雷') return colors.elElectroTint
+  if (element === '草') return colors.elDendroTint
+  if (element === '水') return colors.elHydroTint
+  if (element === '火') return colors.elPyroTint
+  return colors.elCryoTint
+}
+
+function pickerFilterAccent(filter: string): string {
+  return filter === '全部' ? mobileThemeState.colors.fg2 : elementColor(filter as Element)
+}
+
+function pickerFilterTint(filter: string): string {
+  return filter === '全部' ? mobileThemeState.colors.bg3 : elementSoftColor(filter as Element)
+}
+
+function placementLabel(placement: string): string {
+  if (placement === 'top') return '顶部'
+  if (placement === 'bottom') return '底部'
+  return '关闭'
+}
+
+async function persistContent(next: Project): Promise<boolean> {
+  const doc = document.value
+  if (doc === null || saving.value) return false
+  saving.value = true
+  saveError.value = ''
+  const result = await saveProjectContent(doc, next)
+  if (!result.ok) {
+    saving.value = false
+    saveError.value = result.error.message
+    toast(result.error.message)
+    return false
+  }
+  document.value = result.value
+  content.value = result.value.content
+  bgmGainDraft.value = result.value.content.bgmGainDb
+  nameDrafts.value = result.value.content.travelers.map((traveler) => traveler.name)
+  savedAt.value = formatTime()
+  const activeId = expandedTraveler.value
+  if (
+    activeId !== '' &&
+    !result.value.content.travelers.some((traveler) => traveler.id === activeId)
+  ) {
+    expandedTraveler.value = result.value.content.travelers[0]?.id ?? ''
+  }
+  await refreshCardPreviews()
+  await refreshPreflight()
+  saving.value = false
+  return true
+}
+
+async function commit(next: Project): Promise<boolean> {
+  if (saving.value) return false
+  const current = content.value
+  if (current !== null && next === current) return true
+  return persistContent(next)
+}
+
+async function commitNickname(index: number): Promise<void> {
+  if (leavingPreview) return
+  while (saving.value) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 50)
+    })
+  }
+  if (leavingPreview) return
+  await saveNicknameDraft(index)
+}
+
+async function saveNicknameDraft(index: number): Promise<boolean> {
+  const current = content.value
+  if (current === null || saving.value) return false
+  const traveler = current.travelers[index]
+  if (traveler === undefined) return true
+  const draft = (nameDrafts.value[index] ?? '').trim()
+  if (draft.length === 0) {
+    nameDrafts.value[index] = traveler.name
+    return true
+  }
+  if (draft === traveler.name) return true
+  return commit(applyTravelerName(current, index, draft))
+}
+
+async function flushNicknameDrafts(): Promise<boolean> {
+  while (saving.value) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 50)
+    })
+  }
+  for (let index = 0; index < nameDrafts.value.length; index += 1) {
+    if (!(await saveNicknameDraft(index))) return false
+  }
+  return saveError.value === ''
+}
+
+async function selectCard(index: number): Promise<void> {
+  const current = content.value
+  if (current === null || saving.value) return
+  if (index < 0 || index >= current.travelers.length) return
+  const picked = await pickMobileCardImage()
+  if (!picked.ok) {
+    toast(picked.error.message)
+    return
+  }
+  if (picked.value === null) return
+  const latest = content.value
+  if (
+    saving.value ||
+    latest === null ||
+    index < 0 ||
+    index >= latest.travelers.length
+  ) {
+    await removeMobileCardImage(picked.value)
+    return
+  }
+  await openCardCrop(index, picked.value, true)
+}
+
+async function recropCard(index: number): Promise<void> {
+  const current = content.value
+  if (current === null || saving.value) return
+  const traveler = current.travelers[index]
+  if (traveler === undefined || traveler === null || traveler.card === null) return
+  const source = traveler.cardSource ?? traveler.card
+  await openCardCrop(index, source, false)
+}
+
+async function openCardCrop(
+  travelerIndex: number,
+  sourceFileName: string,
+  isNewSource: boolean,
+): Promise<void> {
+  const before = content.value
+  if (
+    before === null ||
+    travelerIndex < 0 ||
+    travelerIndex >= before.travelers.length
+  ) {
+    if (isNewSource) await removeMobileCardImage(sourceFileName)
+    return
+  }
+  const inspected = await inspectMobileCardImage(sourceFileName)
+  if (!inspected.ok) {
+    if (isNewSource) await removeMobileCardImage(sourceFileName)
+    toast(inspected.error.message)
+    return
+  }
+  const current = content.value
+  if (
+    current === null ||
+    travelerIndex < 0 ||
+    travelerIndex >= current.travelers.length
+  ) {
+    if (isNewSource) await removeMobileCardImage(sourceFileName)
+    return
+  }
+  const traveler = current.travelers[travelerIndex]
+  const existing =
+    !isNewSource && traveler?.cardCrop !== undefined ? traveler.cardCrop : null
+  const crop =
+    existing === null
+      ? centeredCardCrop(inspected.value.width, inspected.value.height)
+      : existing
+  const center = cardCropCenter(crop)
+  cropEditor.value = {
+    travelerIndex,
+    sourceFileName,
+    imageWidth: inspected.value.width,
+    imageHeight: inspected.value.height,
+    previewDataUri: inspected.value.previewDataUri,
+    crop,
+    centerX: center.x,
+    centerY: center.y,
+    zoom: cardCropZoom(crop, inspected.value.width, inspected.value.height),
+    isNewSource,
+    dragStartX: 0,
+    dragStartY: 0,
+    dragStartCenterX: center.x,
+    dragStartCenterY: center.y,
+  }
+}
+
+function cropTouchStart(event: TouchEvent): void {
+  const editor = cropEditor.value
+  const touch = event.touches[0]
+  if (editor === null || touch === undefined) return
+  editor.dragStartX = touch.pageX
+  editor.dragStartY = touch.pageY
+  editor.dragStartCenterX = editor.centerX
+  editor.dragStartCenterY = editor.centerY
+  cropEditor.value = { ...editor }
+}
+
+function cropTouchMove(event: TouchEvent): void {
+  const editor = cropEditor.value
+  const touch = event.touches[0]
+  if (editor === null || touch === undefined) return
+  const width = cropStageWidth.value
+  const height = cropStageHeight.value
+  if (width <= 0 || height <= 0) return
+  editor.centerX = editor.dragStartCenterX + (touch.pageX - editor.dragStartX) / width
+  editor.centerY = editor.dragStartCenterY + (touch.pageY - editor.dragStartY) / height
+  editor.crop = cardCropFromView(
+    editor.imageWidth,
+    editor.imageHeight,
+    editor.centerX,
+    editor.centerY,
+    editor.zoom,
+  )
+  const center = cardCropCenter(editor.crop)
+  editor.centerX = center.x
+  editor.centerY = center.y
+  cropEditor.value = { ...editor }
+}
+
+function changeCropZoom(delta: number): void {
+  const editor = cropEditor.value
+  if (editor === null) return
+  const minimum = 1
+  const maximum = maxCardCropZoom(editor.imageWidth, editor.imageHeight)
+  editor.zoom = Math.min(maximum, Math.max(minimum, editor.zoom + delta))
+  editor.crop = cardCropFromView(
+    editor.imageWidth,
+    editor.imageHeight,
+    editor.centerX,
+    editor.centerY,
+    editor.zoom,
+  )
+  const center = cardCropCenter(editor.crop)
+  editor.centerX = center.x
+  editor.centerY = center.y
+  cropEditor.value = { ...editor }
+}
+
+function resetCrop(): void {
+  const editor = cropEditor.value
+  if (editor === null) return
+  editor.crop = centeredCardCrop(editor.imageWidth, editor.imageHeight)
+  const center = cardCropCenter(editor.crop)
+  editor.centerX = center.x
+  editor.centerY = center.y
+  editor.zoom = 1
+  cropEditor.value = { ...editor }
+}
+
+async function confirmCrop(): Promise<void> {
+  const editor = cropEditor.value
+  const current = content.value
+  if (editor === null || current === null || cropSaving.value || saving.value) return
+  if (editor.travelerIndex < 0 || editor.travelerIndex >= current.travelers.length) {
+    cropEditor.value = null
+    if (editor.isNewSource) await removeMobileCardImage(editor.sourceFileName)
+    return
+  }
+  cropSaving.value = true
+  const cropped = await cropMobileCardImage(editor.sourceFileName, editor.crop)
+  cropSaving.value = false
+  if (!cropped.ok) {
+    toast(cropped.error.message)
+    return
+  }
+  const latest = content.value
+  if (
+    latest === null ||
+    saving.value ||
+    editor.travelerIndex < 0 ||
+    editor.travelerIndex >= latest.travelers.length
+  ) {
+    await removeMobileCardImage(cropped.value)
+    return
+  }
+  const next = applyTravelerCard(latest, editor.travelerIndex, {
+    card: cropped.value,
+    cardSource: editor.sourceFileName,
+    cardCrop: editor.crop,
+  })
+  const saved = await commit(next)
+  if (!saved) {
+    await removeMobileCardImage(cropped.value)
+    return
+  }
+  cropEditor.value = null
+  toast('名片裁剪已保存')
+}
+
+async function cancelCrop(): Promise<void> {
+  const editor = cropEditor.value
+  if (editor === null || cropSaving.value) return
+  if (editor.isNewSource) await removeMobileCardImage(editor.sourceFileName)
+  cropEditor.value = null
+}
+
+async function clearCard(index: number): Promise<void> {
+  const current = content.value
+  if (current === null || saving.value) return
+  if (index < 0 || index >= current.travelers.length) return
+  await commit(applyTravelerCard(current, index, null))
+}
+
+async function changeLayout(layout: GridLayout): Promise<void> {
+  const current = content.value
+  if (current === null || saving.value) return
+  if (current.layout.columns === layout.columns && current.layout.rows === layout.rows) return
+  await commit(applyLayout(current, layout))
+}
+
+async function changeGap(delta: number): Promise<void> {
+  const current = content.value
+  if (current === null || saving.value) return
+  const next = Math.min(MAX_GAP, Math.max(MIN_GAP, current.gap + delta))
+  if (next === current.gap) return
+  await commit(applyGap(current, next))
+}
+
+async function reorderElement(index: number, delta: number): Promise<void> {
+  const current = content.value
+  if (current === null || saving.value) return
+  if (index < 0 || index >= current.elementOrder.length) return
+  await commit(moveElement(current, index, delta < 0 ? -1 : 1))
+}
+
+async function changePlacement(): Promise<void> {
+  const current = content.value
+  if (current === null || saving.value) return
+  await commit(cycleProgressPlacement(current))
+}
+
+function bgmChoices(): LibraryAsset[] {
+  const current = view.value
+  if (current === null) return []
+  return current.items.filter((item) => item.kind === 'bgm' && item.available)
+}
+
+function openBgmPicker(): void {
+  if (saving.value) return
+  bgmPickerVisible.value = true
+}
+
+async function selectBgmAction(payload: BgmActionSelectPayload): Promise<void> {
+  bgmPickerVisible.value = false
+  const current = content.value
+  if (current === null || saving.value) return
+  const projectId = document.value === null ? '' : document.value.id
+  const key = payload.item.key
+  const fileName = key === 'none' ? null : key.slice(4)
+  if (fileName === current.bgm) {
+    if (projectId !== '') markMobileBgmSelectionHandled(projectId)
+    return
+  }
+  const saved = await commit(applyBgm(current, fileName))
+  if (saved && projectId !== '') markMobileBgmSelectionHandled(projectId)
+}
+
+async function changeBgmGain(value: number): Promise<void> {
+  const current = content.value
+  if (current === null || saving.value) return
+  const nextGain = Math.min(0, Math.max(-40, Math.round(value)))
+  bgmGainDraft.value = nextGain
+  if (nextGain === current.bgmGainDb) return
+  const saved = await commit(applyBgmGain(current, nextGain))
+  if (!saved && content.value !== null) {
+    bgmGainDraft.value = content.value.bgmGainDb
+  }
+}
+
+async function selectTravelerCount(event: UniPickerChangeEvent): Promise<void> {
+  const current = content.value
+  if (current === null || saving.value) return
+  const index = event.detail.value as number
+  if (index < 0 || index >= countOptions.value.length) return
+  const count = countOptions.value[index]
+  if (count === undefined || count === travelerCapacity.value) return
+  await commit(applyTravelerCount(current, count))
+}
+
+async function addNewTraveler(): Promise<void> {
+  const current = content.value
+  if (current === null || saving.value) return
+  if (travelerSlotsFull.value) {
+    toast('当前位置已满，请先增加人数或删除旅行者。')
+    return
+  }
+  const name = newTravelerName.value.trim()
+  if (name === '') {
+    toast('请输入旅行者昵称')
+    return
+  }
+  const next = addTraveler(current, name)
+  if (next === current) {
+    toast('无法添加旅行者，请检查人数和昵称。')
+    return
+  }
+  const saved = await commit(next)
+  if (!saved) return
+  const updated = content.value
+  if (updated !== null && updated.travelers.length > 0) {
+    const added = updated.travelers[updated.travelers.length - 1]
+    if (added !== undefined) expandedTraveler.value = added.id
+  }
+  newTravelerName.value = ''
+}
+
+async function moveTravelerBy(id: string, delta: number): Promise<void> {
+  const current = content.value
+  if (current === null || saving.value) return
+  await commit(moveTraveler(current, id, delta < 0 ? -1 : 1))
+}
+
+function requestRemoveTraveler(id: string): void {
+  const current = content.value
+  if (current === null || saving.value) return
+  const traveler = current.travelers.find((item) => item.id === id)
+  if (traveler === undefined) return
+  uni.showModal({
+    title: '删除旅行者',
+    content: `确定删除「${traveler.name}」吗？该旅行者的名片与七个元素选择将一并删除，且无法恢复。`,
+    confirmText: '删除',
+    confirmColor: mobileThemeState.colors.err,
+    success: async (res) => {
+      if (!res.confirm) return
+      await removeTravelerById(id)
+    },
+  })
+}
+
+async function removeTravelerById(id: string): Promise<void> {
+  const current = content.value
+  if (current === null || saving.value) return
+  const next = removeTraveler(current, id)
+  if (next === current) return
+  if (pickerOpen.value) closePicker()
+  const saved = await commit(next)
+  if (!saved) return
+  if (expandedTraveler.value === id) {
+    const updated = content.value
+    expandedTraveler.value = updated?.travelers[0]?.id ?? ''
+  }
+}
+
+function toggleBatches(): void {
+  openPanel.value = openPanel.value === 'batches' ? '' : 'batches'
+}
+
+function toggleBatchElement(element: Element): void {
+  if (expandedBatchElements.value.includes(element)) {
+    expandedBatchElements.value = expandedBatchElements.value.filter(
+      (candidate) => candidate !== element,
+    )
+    return
+  }
+  expandedBatchElements.value = [...expandedBatchElements.value, element]
+}
+
+function isBatchExpanded(element: Element): boolean {
+  return expandedBatchElements.value.includes(element)
+}
+
+async function reorderBatch(element: Element, character: string, delta: number): Promise<void> {
+  const current = content.value
+  if (current === null || saving.value) return
+  const next = moveBatch(current, element, character, delta < 0 ? -1 : 1, view.value)
+  if (next === current) return
+  await commit(next)
+}
+
+function openPicker(travelerIndex: number, element: Element): void {
+  if (saving.value) return
+  const current = content.value
+  if (current === null || travelerIndex < 0 || travelerIndex >= current.travelers.length) return
+  pickerTravelerIndex.value = travelerIndex
+  pickerElement.value = element
+  pickerFilter.value = element
+  pickerQuery.value = ''
+  pickerOpen.value = true
+}
+
+function closePicker(): void {
+  pickerOpen.value = false
+  pickerQuery.value = ''
+}
+
+async function selectPickerChoice(character: string): Promise<void> {
+  if (saving.value) return
+  const current = content.value
+  const index = pickerTravelerIndex.value
+  const element = pickerElement.value
+  if (current === null || index < 0 || index >= current.travelers.length) {
+    closePicker()
+    return
+  }
+  if ((current.travelers[index]?.picks[element] ?? '') === character) {
+    closePicker()
+    return
+  }
+  const saved = await commit(applyPick(current, index, element, character))
+  if (saved) closePicker()
+}
+
+async function clearPickerChoice(): Promise<void> {
+  if (saving.value) return
+  const current = content.value
+  const index = pickerTravelerIndex.value
+  const element = pickerElement.value
+  if (current === null || index < 0 || index >= current.travelers.length) {
+    closePicker()
+    return
+  }
+  if ((current.travelers[index]?.picks[element] ?? '') === '') {
+    closePicker()
+    return
+  }
+  const saved = await commit(applyPick(current, index, element, ''))
+  if (saved) closePicker()
+}
+
+function focusIssue(index: number): void {
+  const issue = preflightIssues.value[index]
+  if (issue === undefined) return
+  const travelerId = issue.travelerId ?? ''
+  const current = content.value
+  if (
+    travelerId !== '' &&
+    current !== null &&
+    current.travelers.some((traveler) => traveler.id === travelerId)
+  ) {
+    expandedTraveler.value = travelerId
+    return
+  }
+  openPanel.value = 'picture'
+}
+
+function focusFirstIssue(): void {
+  if (preflightIssues.value.length === 0) return
+  focusIssue(0)
+}
+
+function toggleAllIssues(): void {
+  allIssuesExpanded.value = !allIssuesExpanded.value
+}
+
+function goBack(): void {
+  if (leavingPreview) return
+  if (pickerOpen.value) {
+    closePicker()
+    return
+  }
+  if (cropEditor.value !== null) {
+    void cancelCrop()
+    return
+  }
+  leaveToDestination()
+}
+
+let leavingPreview = false
+
+async function leaveToDestination(): Promise<void> {
+  if (leavingPreview) return
+  leavingPreview = true
+  if (cropEditor.value !== null) {
+    await cancelCrop()
+  }
+  while (cropSaving.value) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 50)
+    })
+  }
+  if (content.value !== null && !(await flushNicknameDrafts())) {
+    leavingPreview = false
+    return
+  }
+
+  redirectTo('/pages/preview/index')
+}
+
+function togglePicture(): void {
+  openPanel.value = openPanel.value === 'picture' ? '' : 'picture'
+}
+
+function toggleTraveler(id: string): void {
+  expandedTraveler.value = expandedTraveler.value === id ? '' : id
+}
+
+function isTravelerOpen(id: string): boolean {
+  return expandedTraveler.value === id
+}
+
+function openLibrary(): void {
+  switchTab('/pages/library/index')
+}
+
+onShow(() => {
+  load()
+})
+
+onBackPress(() => {
+  goBack()
+  return true
+})
+
+onUnload(() => {
+  const editor = cropEditor.value
+  if (editor !== null && editor.isNewSource) {
+    removeMobileCardImage(editor.sourceFileName)
+  }
+})
+</script>
+
+<style>
+.compose-shell {
+  flex: 1;
+  background-color: var(--tr-bg-0);
+}
+.compose-status-space {
+  height: var(--status-bar-height);
+}
+.compose-topbar {
+  height: 48px;
+  padding: 0 14px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--tr-border-subtle);
+  background-color: var(--tr-bg-1);
+  box-sizing: border-box;
+}
+.compose-topbar-side {
+  width: 56px;
+  height: 40px;
+  justify-content: center;
+}
+.compose-topbar-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--tr-fg-1);
+}
+.compose-root {
+  flex: 1;
+  background-color: var(--tr-bg-0);
+}
+.compose-scroll {
+  flex: 1;
+}
+.compose-content {
+  padding: 22rpx 24rpx 64rpx;
+  box-sizing: border-box;
+}
+.load-state {
+  margin-top: 20rpx;
+  padding-top: 38rpx;
+  padding-bottom: 38rpx;
+}
+.load-message {
+  margin-top: 12rpx;
+  margin-bottom: 0;
+}
+.project-heading {
+  padding: 6rpx 4rpx 22rpx;
+}
+.project-name {
+  flex: 1;
+  margin-right: 16rpx;
+  font-size: 44rpx;
+  font-weight: 700;
+  line-height: 58rpx;
+  color: var(--tr-fg-1);
+}
+.project-subtitle {
+  display: flex;
+  margin-top: 6rpx;
+  font-size: 25rpx;
+  line-height: 40rpx;
+  color: var(--tr-fg-3);
+}
+.progress-head {
+  margin-top: 20rpx;
+  flex-direction: row;
+  align-items: center;
+}
+.heading-track {
+  flex: 1;
+  margin-right: 18rpx;
+}
+.progress-count {
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 34rpx;
+  color: var(--tr-fg-2);
+}
+.preflight-note {
+  margin-top: 0;
+  margin-bottom: 22rpx;
+}
+.completeness-row {
+  flex-direction: row;
+  align-items: center;
+}
+.completeness-icon {
+  width: 56rpx;
+  height: 56rpx;
+  margin-right: 14rpx;
+  border-radius: 18rpx;
+  align-items: center;
+  justify-content: center;
+}
+.complete-icon-ready {
+  background-color: var(--tr-ok-bg);
+}
+.complete-icon-warning {
+  background-color: var(--tr-warn-bg);
+}
+.completeness-copy {
+  flex: 1;
+  margin-right: 10rpx;
+}
+.completeness-title {
+  font-size: 26rpx;
+  font-weight: 600;
+  line-height: 38rpx;
+}
+.completeness-text {
+  display: flex;
+  margin-top: 2rpx;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-2);
+}
+.completeness-action {
+  padding: 16rpx 4rpx 16rpx 18rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+}
+.preflight-issues {
+  margin-top: 16rpx;
+  padding-top: 12rpx;
+  border-top: 2rpx solid var(--tr-warn-border);
+}
+.preflight-issue {
+  min-height: 54rpx;
+  padding: 8rpx 0;
+  flex-direction: row;
+  align-items: center;
+}
+.preflight-issue-dot {
+  width: 10rpx;
+  height: 10rpx;
+  margin-right: 12rpx;
+  border-radius: 999rpx;
+  background-color: var(--tr-warn);
+  flex-shrink: 0;
+}
+.preflight-issue-text {
+  flex: 1;
+  margin-right: 12rpx;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-1);
+}
+.preflight-issue-link {
+  padding: 8rpx 0 8rpx 12rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 34rpx;
+  color: var(--tr-warn);
+}
+.preflight-toggle {
+  padding-top: 8rpx;
+  font-size: 22rpx;
+  font-weight: 500;
+  line-height: 34rpx;
+  color: var(--tr-fg-2);
+}
+.accordion-panel {
+  padding-top: 22rpx;
+  padding-bottom: 22rpx;
+}
+.accordion-head {
+  flex-direction: row;
+  align-items: center;
+}
+.accordion-copy {
+  flex: 1;
+  margin-right: 12rpx;
+}
+.accordion-summary {
+  display: flex;
+  margin-top: 4rpx;
+  font-size: 23rpx;
+  line-height: 36rpx;
+  color: var(--tr-fg-3);
+}
+.accordion-action {
+  margin-right: 6rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+}
+.accordion-body {
+  margin-top: 24rpx;
+  padding-top: 6rpx;
+  border-top: 2rpx solid var(--tr-border-subtle);
+}
+.field-block {
+  margin-top: 26rpx;
+}
+.first-field {
+  margin-top: 10rpx;
+}
+.field-block-last {
+  padding-bottom: 4rpx;
+}
+.field-label {
+  display: flex;
+  margin-bottom: 12rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-2);
+}
+.field-label-inline {
+  margin-bottom: 0;
+}
+.compact-field-row {
+  min-height: 76rpx;
+}
+.compact-field-copy {
+  flex: 1;
+  margin-right: 16rpx;
+}
+.field-hint {
+  display: flex;
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  line-height: 32rpx;
+  color: var(--tr-fg-3);
+}
+.compose-count-picker {
+  flex-shrink: 0;
+}
+.compact-picker {
+  height: 64rpx;
+  padding: 0 18rpx;
+  flex-direction: row;
+  align-items: center;
+  border-radius: 16rpx;
+  background-color: var(--tr-bg-2);
+  border: 2rpx solid var(--tr-border);
+  box-sizing: border-box;
+}
+.compact-picker-value {
+  margin-right: 8rpx;
+  font-size: 25rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+}
+.field-value {
+  font-size: 25rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+}
+.layout-options {
+  flex-direction: row;
+  flex-wrap: wrap;
+  margin-right: -12rpx;
+}
+.layout-chip {
+  min-width: 112rpx;
+  height: 64rpx;
+  margin-right: 12rpx;
+  margin-bottom: 12rpx;
+  padding: 0 18rpx;
+  border-radius: 16rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-2);
+  border: 2rpx solid var(--tr-border);
+}
+.layout-chip-active {
+  background-color: var(--tr-bg-3);
+  border-color: var(--tr-primary);
+}
+.layout-chip-disabled {
+  opacity: 0.55;
+}
+.layout-chip-text {
+  font-size: 25rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+}
+.inline-action {
+  margin-right: 12rpx;
+}
+.order-list {
+  margin-top: 2rpx;
+}
+.order-item {
+  margin-bottom: 12rpx;
+  padding: 12rpx 14rpx;
+  flex-direction: row;
+  align-items: center;
+  border-radius: 16rpx;
+  background-color: var(--tr-bg-2);
+}
+.order-badge {
+  margin-right: 12rpx;
+}
+.order-name {
+  flex: 1;
+  font-size: 25rpx;
+  font-weight: 500;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+}
+.bgm-heading {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.bgm-copy {
+  flex: 1;
+  min-width: 0;
+  margin-right: 20rpx;
+  flex-direction: column;
+}
+.bgm-field-label {
+  margin-bottom: 6rpx;
+}
+.bgm-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 40rpx;
+  color: var(--tr-fg-1);
+}
+.bgm-status {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  line-height: 32rpx;
+  color: var(--tr-fg-3);
+}
+.bgm-select {
+  flex-shrink: 0;
+}
+.bgm-volume-panel {
+  margin-top: 20rpx;
+  padding: 22rpx 24rpx 16rpx;
+  border-radius: 18rpx;
+  background-color: var(--tr-bg-1);
+  border: 2rpx solid var(--tr-border-subtle);
+  box-sizing: border-box;
+}
+.bgm-volume-panel-off {
+  opacity: 0.62;
+}
+.bgm-volume-head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+.bgm-volume-label {
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-2);
+}
+.bgm-volume-value {
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+}
+.bgm-volume-scale {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: -4rpx;
+}
+.bgm-volume-scale-text {
+  font-size: 20rpx;
+  line-height: 30rpx;
+  color: var(--tr-fg-3);
+}
+.button-wrap-group {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.button-cell {
+  margin-right: 14rpx;
+  margin-bottom: 14rpx;
+}
+.manage-link {
+  margin-top: 8rpx;
+  padding: 12rpx 0 4rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+}
+.batch-help {
+  display: flex;
+  margin-bottom: 6rpx;
+  font-size: 22rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.batch-group {
+  margin-top: 14rpx;
+  border-radius: 18rpx;
+  background-color: var(--tr-bg-2);
+  border: 2rpx solid var(--tr-border-subtle);
+  overflow: hidden;
+}
+.batch-group-head {
+  min-height: 78rpx;
+  padding: 14rpx 18rpx;
+  flex-direction: row;
+  align-items: center;
+  box-sizing: border-box;
+}
+.batch-element-badge {
+  width: 46rpx;
+  height: 46rpx;
+  margin-right: 12rpx;
+}
+.batch-element-name {
+  flex: 1;
+  font-size: 25rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+}
+.batch-count {
+  margin-right: 12rpx;
+  font-size: 22rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.batch-toggle {
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 34rpx;
+  color: var(--tr-fg-1);
+}
+.batch-body {
+  padding: 6rpx 16rpx 12rpx;
+  border-top: 2rpx solid var(--tr-border-subtle);
+}
+.batch-empty {
+  display: flex;
+  padding: 16rpx 2rpx 6rpx;
+  font-size: 22rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.batch-row {
+  min-height: 72rpx;
+  padding: 8rpx 0;
+  flex-direction: row;
+  align-items: center;
+}
+.batch-index {
+  width: 34rpx;
+  margin-right: 8rpx;
+  font-size: 21rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+  text-align: center;
+}
+.batch-name {
+  flex: 1;
+  margin-right: 10rpx;
+  font-size: 24rpx;
+  font-weight: 500;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.batch-picked {
+  margin-right: 10rpx;
+  font-size: 21rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.batch-action,
+.batch-action-last {
+  margin-left: 12rpx;
+}
+.list-heading {
+  padding: 10rpx 4rpx 16rpx;
+}
+.list-count {
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.traveler-add-panel {
+  padding: 20rpx 22rpx;
+}
+.traveler-add-row {
+  flex-direction: row;
+  align-items: center;
+}
+.traveler-add-input {
+  flex: 1;
+  height: 76rpx;
+  margin-right: 12rpx;
+  font-size: 26rpx;
+}
+.traveler-add-action {
+  width: 142rpx;
+}
+.traveler-capacity-hint {
+  display: flex;
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.empty-travelers {
+  margin-bottom: 18rpx;
+  padding: 30rpx 24rpx;
+  align-items: center;
+}
+.traveler-card {
+  margin-bottom: 16rpx;
+  border-radius: 26rpx;
+  background-color: var(--tr-bg-1);
+  border: 2rpx solid var(--tr-border-subtle);
+  overflow: hidden;
+}
+.traveler-card-open {
+  margin-bottom: 22rpx;
+  box-shadow: var(--tr-shadow-raised);
+}
+.traveler-head {
+  padding: 22rpx;
+  flex-direction: row;
+  align-items: center;
+}
+.traveler-number {
+  width: 66rpx;
+  height: 66rpx;
+  margin-right: 16rpx;
+  border-radius: 20rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-primary);
+}
+.traveler-number-text {
+  font-size: 24rpx;
+  font-weight: 700;
+  line-height: 34rpx;
+  letter-spacing: 1rpx;
+  color: var(--tr-on-primary);
+}
+.traveler-copy {
+  flex: 1;
+  margin-right: 12rpx;
+}
+.traveler-title {
+  display: flex;
+  font-size: 29rpx;
+  font-weight: 700;
+  line-height: 40rpx;
+  color: var(--tr-fg-1);
+}
+.traveler-subtitle {
+  display: flex;
+  margin-top: 3rpx;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.traveler-toggle {
+  width: 62rpx;
+  height: 62rpx;
+  border-radius: 18rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+}
+.traveler-body {
+  padding: 24rpx 22rpx 28rpx;
+  border-top: 2rpx solid var(--tr-border-subtle);
+}
+.traveler-tools {
+  flex-direction: row;
+  align-items: center;
+}
+.traveler-tools-label {
+  flex: 1;
+  margin-right: 8rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.body-divider-first {
+  margin-top: 18rpx;
+}
+.subsection-label {
+  display: flex;
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 34rpx;
+  color: var(--tr-fg-2);
+}
+.subsection-row {
+  margin-bottom: 12rpx;
+}
+.subsection-label-tight {
+  margin-bottom: 0;
+}
+.subsection-meta {
+  font-size: 22rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.nickname-input {
+  width: 100%;
+  margin-top: 10rpx;
+}
+.body-divider {
+  height: 2rpx;
+  margin: 24rpx 0 22rpx;
+  background-color: var(--tr-border-subtle);
+}
+.picks-card {
+  border-radius: 20rpx;
+  background-color: var(--tr-bg-2);
+  border: 2rpx solid var(--tr-border-subtle);
+  overflow: hidden;
+}
+.pick-row {
+  min-height: 88rpx;
+  padding: 14rpx 18rpx;
+  flex-direction: row;
+  align-items: center;
+  border-bottom: 2rpx solid var(--tr-border-subtle);
+  box-sizing: border-box;
+}
+.pick-row-last {
+  border-bottom-width: 0;
+}
+.element-badge {
+  width: 54rpx;
+  height: 54rpx;
+  margin-right: 14rpx;
+  border-radius: 999rpx;
+  align-items: center;
+  justify-content: center;
+}
+.element-char {
+  font-size: 24rpx;
+  font-weight: 700;
+  line-height: 34rpx;
+}
+.pick-copy {
+  flex: 1;
+  margin-right: 10rpx;
+}
+.pick-title {
+  display: flex;
+  font-size: 22rpx;
+  line-height: 32rpx;
+  color: var(--tr-fg-3);
+}
+.pick-value {
+  display: flex;
+  margin-top: 1rpx;
+  font-size: 27rpx;
+  font-weight: 600;
+  line-height: 38rpx;
+  color: var(--tr-fg-1);
+}
+.pick-empty {
+  font-weight: 400;
+  color: var(--tr-fg-disabled);
+}
+.pick-link {
+  padding: 18rpx 4rpx 18rpx 14rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+}
+.card-section-label {
+  margin-top: 26rpx;
+  margin-bottom: 10rpx;
+}
+.card-preview,
+.card-empty {
+  padding: 14rpx;
+  flex-direction: row;
+  align-items: center;
+  border-radius: 20rpx;
+  background-color: var(--tr-bg-2);
+  border: 2rpx solid var(--tr-border-subtle);
+}
+.card-thumb {
+  width: 202rpx;
+  height: 114rpx;
+  margin-right: 16rpx;
+  border-radius: 14rpx;
+  background-color: var(--tr-bg-3);
+}
+.card-empty-icon {
+  width: 202rpx;
+  height: 114rpx;
+  margin-right: 16rpx;
+  border-radius: 14rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+  border: 2rpx dashed var(--tr-border);
+  box-sizing: border-box;
+}
+.card-copy {
+  flex: 1;
+}
+.card-actions {
+  margin-top: 16rpx;
+  margin-bottom: -14rpx;
+}
+.card-warning {
+  margin-top: 10rpx;
+}
+.crop-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 80;
+  background-color: var(--tr-media-scrim);
+}
+.crop-scroll {
+  flex: 1;
+}
+.crop-dialog {
+  margin: 64rpx 24rpx 48rpx;
+  padding: 28rpx;
+  border-radius: 28rpx;
+  background-color: var(--tr-bg-1);
+  box-sizing: border-box;
+}
+.crop-help {
+  margin-top: 10rpx;
+}
+.crop-stage {
+  position: relative;
+  margin: 24rpx auto;
+  overflow: hidden;
+  border-radius: 18rpx;
+  background-color: var(--tr-media-bg);
+}
+.crop-image {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.crop-window {
+  position: absolute;
+  border: 4rpx solid var(--tr-media-text);
+  border-radius: 12rpx;
+  box-sizing: border-box;
+  box-shadow: 0 0 0 240rpx var(--tr-media-overlay);
+}
+.crop-actions {
+  margin-top: 16rpx;
+  margin-bottom: -14rpx;
+}
+.crop-confirm {
+  margin-top: 14rpx;
+  flex-direction: row;
+  align-items: center;
+}
+.crop-confirm-primary {
+  flex: 1;
+  margin-right: 12rpx;
+}
+.crop-confirm-secondary {
+  width: 180rpx;
+}
+.sheet-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 90;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.sheet-backdrop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background-color: var(--tr-media-scrim);
+}
+.picker-sheet {
+  position: relative;
+  height: 76%;
+  border-top-left-radius: 30rpx;
+  border-top-right-radius: 30rpx;
+  background-color: var(--tr-bg-1);
+  border-top: 2rpx solid var(--tr-border);
+  overflow: hidden;
+  box-shadow: var(--tr-shadow-sheet);
+}
+.picker-head {
+  padding: 24rpx 24rpx 16rpx;
+  flex-direction: row;
+  align-items: center;
+}
+.picker-heading {
+  flex: 1;
+  margin-right: 12rpx;
+}
+.picker-title {
+  display: flex;
+  font-size: 32rpx;
+  font-weight: 700;
+  line-height: 44rpx;
+  color: var(--tr-fg-1);
+}
+.picker-subtitle {
+  display: flex;
+  margin-top: 4rpx;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.picker-close {
+  width: 62rpx;
+  height: 62rpx;
+  border-radius: 18rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+}
+.picker-search-row {
+  height: 76rpx;
+  margin: 8rpx 24rpx 0;
+  padding: 0 18rpx;
+  flex-direction: row;
+  align-items: center;
+  border-radius: 18rpx;
+  background-color: var(--tr-bg-2);
+  border: 2rpx solid var(--tr-border);
+  box-sizing: border-box;
+}
+.picker-search-input {
+  flex: 1;
+  height: 70rpx;
+  margin-left: 10rpx;
+  font-size: 26rpx;
+  color: var(--tr-fg-1);
+}
+.picker-search-clear {
+  padding: 12rpx 0 12rpx 14rpx;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-2);
+}
+.picker-filter-scroll {
+  height: 64rpx;
+  margin-top: 14rpx;
+  flex-shrink: 0;
+}
+.picker-filters {
+  padding: 0 24rpx;
+  flex-direction: row;
+  align-items: center;
+  align-self: flex-start;
+}
+.picker-filter {
+  height: 54rpx;
+  margin-right: 10rpx;
+  padding: 0 20rpx;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 999rpx;
+  background-color: var(--tr-bg-2);
+  border: 2rpx solid var(--tr-border-subtle);
+  font-size: 23rpx;
+  line-height: 50rpx;
+  color: var(--tr-fg-2);
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+.picker-filter-active {
+  background-color: var(--tr-bg-3);
+  color: var(--tr-fg-1);
+  font-weight: 600;
+}
+.picker-filter-dot {
+  width: 12rpx;
+  height: 12rpx;
+  margin-right: 10rpx;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.picker-filter-label {
+  font-size: 23rpx;
+  line-height: 50rpx;
+}
+.picker-list {
+  flex: 1;
+  min-height: 0;
+  margin-top: 14rpx;
+}
+.picker-empty {
+  padding: 60rpx 24rpx;
+  align-items: center;
+}
+.picker-option {
+  min-height: 94rpx;
+  margin: 0 24rpx 10rpx;
+  padding: 16rpx 20rpx;
+  flex-direction: row;
+  align-items: center;
+  border-radius: 18rpx;
+  background-color: var(--tr-bg-2);
+  border: 2rpx solid var(--tr-border-subtle);
+  box-sizing: border-box;
+}
+.picker-option-active {
+  background-color: var(--tr-bg-3);
+  border-color: var(--tr-primary);
+}
+.picker-option-copy {
+  flex: 1;
+  margin-right: 12rpx;
+}
+.picker-option-name {
+  display: flex;
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 40rpx;
+  color: var(--tr-fg-1);
+}
+.picker-option-meta {
+  display: flex;
+  margin-top: 2rpx;
+  font-size: 22rpx;
+  line-height: 32rpx;
+  color: var(--tr-fg-3);
+}
+.picker-footer {
+  padding: 16rpx 24rpx;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 2rpx solid var(--tr-border-subtle);
+  background-color: var(--tr-bg-1);
+}
+.picker-clear-wrap {
+  margin-right: 16rpx;
+}
+.picker-count {
+  font-size: 22rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+</style>

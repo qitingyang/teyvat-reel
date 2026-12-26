@@ -1,0 +1,11 @@
+{
+  "minSdkVersion": "29",
+  "dependencies": [
+    "androidx.media3:media3-transformer:1.12.0-rc02",
+    "androidx.media3:media3-effect:1.12.0-rc02",
+    "androidx.media3:media3-common:1.12.0-rc02",
+    "androidx.media3:media3-exoplayer:1.12.0-rc02",
+    "androidx.media3:media3-ui:1.12.0-rc02",
+    "androidx.documentfile:documentfile:1.0.1"
+  ]
+}

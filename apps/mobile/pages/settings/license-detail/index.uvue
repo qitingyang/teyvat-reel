@@ -1,0 +1,249 @@
+<template>
+  <wd-config-provider
+    :theme="mobileThemeState.theme"
+    :theme-config="MOBILE_THEME_CONFIG"
+    :custom-class="mobileThemeState.rootClass"
+    :custom-style="mobileThemeState.themeStyleText"
+  >
+    <scroll-view class="page" :class="mobileThemeState.rootClass" @scrolltolower="loadMoreBlocks">
+      <view v-if="missing" class="surface error-panel">
+        <text class="section-heading">未找到许可信息</text>
+        <text class="row-meta">请返回许可列表重新选择。</text>
+      </view>
+
+      <template v-else>
+        <view class="page-header">
+          <text class="eyebrow">LICENSE DETAIL</text>
+          <text class="page-title">{{ title }}</text>
+          <text class="page-subtitle">{{ subtitle }}</text>
+        </view>
+
+        <view class="surface meta-card">
+          <view v-if="version.length > 0" class="meta-row">
+            <text class="meta-label">版本</text>
+            <text class="meta-value">{{ version }}</text>
+          </view>
+          <view class="meta-row">
+            <text class="meta-label">许可证</text>
+            <text class="meta-value">{{ license }}</text>
+          </view>
+          <view v-if="copyright.length > 0" class="meta-row">
+            <text class="meta-label">版权</text>
+            <text class="meta-value">{{ copyright }}</text>
+          </view>
+          <view v-if="source.length > 0" class="meta-row">
+            <text class="meta-label">来源</text>
+            <text class="meta-value">{{ source }}</text>
+          </view>
+        </view>
+
+        <view v-if="note.length > 0" class="surface-soft note-card">
+          <text class="row-meta">{{ note }}</text>
+        </view>
+
+        <text class="group-label">许可证全文</text>
+        <view class="surface license-card">
+          <text
+            v-for="(block, index) in visibleBlocks"
+            :key="index"
+            class="license-text"
+            selectable
+          >{{ block }}</text>
+          <view v-if="hasMoreBlocks" class="license-more" @click="loadMoreBlocks">
+            <text class="license-more-text">上滑或点击查看更多</text>
+          </view>
+        </view>
+      </template>
+    </scroll-view>
+  </wd-config-provider>
+</template>
+
+<script setup lang="uts">
+import { computed, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import {
+  MOBILE_LICENSE_ENTRIES,
+  MOBILE_LICENSE_TEXTS,
+  MOBILE_PROJECT_LICENSE,
+  type MobileLicenseEntry,
+  type MobileLicenseText,
+} from '@/features/mobile-license-catalog'
+import {
+  MOBILE_THEME_CONFIG,
+  mobileThemeState,
+} from '@/features/mobile-theme'
+
+const missing = ref(false)
+const title = ref('')
+const subtitle = ref('')
+const version = ref('')
+const license = ref('')
+const copyright = ref('')
+const source = ref('')
+const note = ref('')
+const text = ref('')
+const LICENSE_BLOCK_LIMIT = 1800
+const LICENSE_INITIAL_BLOCKS = 8
+const LICENSE_PAGE_BLOCKS = 12
+const textBlocks = computed<string[]>(() => splitLicenseText(text.value))
+const visibleBlockCount = ref(LICENSE_INITIAL_BLOCKS)
+const visibleBlocks = computed<string[]>(() => textBlocks.value.slice(0, visibleBlockCount.value))
+const hasMoreBlocks = computed<boolean>(
+  () => visibleBlockCount.value < textBlocks.value.length,
+)
+
+function loadMoreBlocks(): void {
+  if (!hasMoreBlocks.value) return
+  visibleBlockCount.value = Math.min(
+    visibleBlockCount.value + LICENSE_PAGE_BLOCKS,
+    textBlocks.value.length,
+  )
+}
+
+function splitLicenseText(value: string): string[] {
+  if (value.length === 0) return []
+  const blocks: string[] = []
+  const lines = value.split('\n')
+  let current = ''
+  let started = false
+  for (const line of lines) {
+    if (line.length > LICENSE_BLOCK_LIMIT) {
+      if (started) {
+        blocks.push(current)
+        current = ''
+        started = false
+      }
+      let start = 0
+      while (start < line.length) {
+        blocks.push(line.substring(start, start + LICENSE_BLOCK_LIMIT))
+        start += LICENSE_BLOCK_LIMIT
+      }
+      continue
+    }
+    if (!started) {
+      current = line
+      started = true
+      continue
+    }
+    if (current.length + 1 + line.length > LICENSE_BLOCK_LIMIT) {
+      blocks.push(current)
+      current = line
+    } else {
+      current = current + '\n' + line
+    }
+  }
+  if (started) blocks.push(current)
+  return blocks
+}
+
+function findEntry(id: string): MobileLicenseEntry | null {
+  for (const entry of MOBILE_LICENSE_ENTRIES) {
+    if (entry.id === id) return entry
+  }
+  return null
+}
+
+function findText(id: string): MobileLicenseText | null {
+  for (const item of MOBILE_LICENSE_TEXTS) {
+    if (item.id === id) return item
+  }
+  return null
+}
+
+onShow(() => {
+  const raw = uni.getStorageSync('tr:licenseId')
+  const id = typeof raw === 'string' ? raw : ''
+  missing.value = false
+  note.value = ''
+  visibleBlockCount.value = LICENSE_INITIAL_BLOCKS
+
+  if (id === '__project__') {
+    title.value = 'TeyvatReel'
+    subtitle.value = '应用源代码与文档'
+    version.value = uni.getAppBaseInfo().appVersion
+    license.value = 'MIT'
+    copyright.value = ''
+    source.value = ''
+    text.value = MOBILE_PROJECT_LICENSE
+    return
+  }
+
+  const entry = findEntry(id)
+  if (entry === null) {
+    missing.value = true
+    return
+  }
+
+  const licenseText = findText(entry.licenseText)
+  title.value = entry.name
+  subtitle.value = entry.scope === 'platform-notice' ? '平台第三方组件声明' : '第三方开源组件'
+  version.value = entry.version
+  license.value = entry.license
+  copyright.value = entry.copyright
+  source.value = entry.source
+  note.value = entry.note
+  text.value = licenseText === null ? '' : licenseText.text
+})
+</script>
+
+<style>
+.error-panel {
+  margin-top: 16rpx;
+}
+.meta-card {
+  padding-top: 10rpx;
+  padding-bottom: 10rpx;
+}
+.meta-row {
+  padding: 16rpx 0;
+  flex-direction: row;
+  align-items: flex-start;
+  border-bottom: 2rpx solid var(--tr-border-subtle);
+}
+.meta-label {
+  width: 96rpx;
+  font-size: 23rpx;
+  line-height: 36rpx;
+  color: var(--tr-fg-3);
+}
+.meta-value {
+  flex: 1;
+  font-size: 24rpx;
+  line-height: 36rpx;
+  color: var(--tr-fg-1);
+  word-break: break-all;
+}
+.note-card {
+  margin-bottom: 8rpx;
+}
+.group-label {
+  display: flex;
+  padding: 12rpx 6rpx 16rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.license-card {
+  padding: 24rpx;
+  margin-bottom: 0;
+}
+.license-text {
+  display: flex;
+  font-size: 22rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-2);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.license-more {
+  padding: 24rpx 0 8rpx;
+  align-items: center;
+}
+.license-more-text {
+  display: flex;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+</style>

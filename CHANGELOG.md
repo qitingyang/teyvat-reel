@@ -5,6 +5,13 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本规范](https://semver.org/lang/zh-CN/)。
 
+## [0.3.0] - 2026-12-26
+
+### 新增
+
+- 新增 Android 移动端。
+- 补齐遗漏的预设角色数据。
+
 ## [0.2.0] - 2026-12-21
 
 ### 新增

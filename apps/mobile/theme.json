@@ -1,0 +1,24 @@
+{
+  "light": {
+    "navigationBarTextStyle": "black",
+    "navigationBarBackgroundColor": "#ffffff",
+    "pageBackgroundColor": "#f3f4f6",
+    "backgroundTextStyle": "dark",
+    "tabTextColor": "#646d77",
+    "tabSelectedColor": "#1c1f23",
+    "tabBackgroundColor": "#ffffff",
+    "tabBorderStyle": "black",
+    "tabBorderColor": "#e2e5e9"
+  },
+  "dark": {
+    "navigationBarTextStyle": "white",
+    "navigationBarBackgroundColor": "#17191c",
+    "pageBackgroundColor": "#111315",
+    "backgroundTextStyle": "light",
+    "tabTextColor": "#858d97",
+    "tabSelectedColor": "#e6e8eb",
+    "tabBackgroundColor": "#17191c",
+    "tabBorderStyle": "white",
+    "tabBorderColor": "#2b3035"
+  }
+}

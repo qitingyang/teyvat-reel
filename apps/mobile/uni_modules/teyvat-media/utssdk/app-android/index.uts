@@ -1,0 +1,250 @@
+import { UTSAndroid } from 'io.dcloud.uts'
+import { TeyvatBridge } from 'uts.sdk.modules.teyvatMedia'
+import Intent from 'android.content.Intent'
+import type {
+  AttachPreviewSurface,
+  CancelExport,
+  ChooseMediaDirectory,
+  CleanupCardImages,
+  CropCardImage,
+  GetAudioWaveform,
+  GetExportTask,
+  GetLibraryAccess,
+  GetPreviewTask,
+  GetVideoThumbnails,
+  Initialize,
+  InspectCardImage,
+  NativeAccess,
+  NativeCardInspection,
+  NativeCardPick,
+  NativeEmpty,
+  NativeExportSnapshot,
+  NativeLibrarySnapshot,
+  NativePreviewSnapshot,
+  NativeResult,
+  NativeThumbnailBatch,
+  NativeVideoEncoding,
+  NativeWaveformResult,
+  PickCardImage,
+  ReleasePreviewTask,
+  RemoveCardImage,
+  ResolveVideoEncoding,
+  SaveExportResult,
+  ScanMediaDirectory,
+  SeekPreview,
+  SetPreviewPlaying,
+  StartExport,
+  StartPreview,
+  DetachPreviewSurface,
+} from '../interface.uts'
+
+/** URI、DocumentFile 与 Media3 对象只留在 Kotlin 桥内部，UTS 层只转发中立参数。 */
+
+export const initialize: Initialize = (callback) => {
+  TeyvatBridge.initialize(UTSAndroid.getAppContext(), (raw: string) => {
+    callback(JSON.parse<NativeResult<NativeEmpty>>(raw)!)
+  })
+}
+
+export const getLibraryAccess: GetLibraryAccess = (callback) => {
+  TeyvatBridge.getLibraryAccess(UTSAndroid.getAppContext(), (raw: string) => {
+    callback(JSON.parse<NativeResult<NativeAccess>>(raw)!)
+  })
+}
+
+export const chooseMediaDirectory: ChooseMediaDirectory = (callback) => {
+  TeyvatBridge.chooseMediaDirectory(UTSAndroid.getUniActivity(), (raw: string) => {
+    callback(JSON.parse<NativeResult<NativeLibrarySnapshot | null>>(raw)!)
+  })
+}
+
+export const scanMediaDirectory: ScanMediaDirectory = (callback) => {
+  TeyvatBridge.scanMediaDirectory(UTSAndroid.getAppContext(), (raw: string) => {
+    callback(JSON.parse<NativeResult<NativeLibrarySnapshot>>(raw)!)
+  })
+}
+
+export const startExport: StartExport = (option, callback) => {
+  TeyvatBridge.startExport(
+    UTSAndroid.getAppContext(),
+    option.planJson,
+    option.projectId,
+    option.projectRevision,
+    (raw: string) => {
+      callback(JSON.parse<NativeResult<NativeExportSnapshot>>(raw)!)
+    },
+  )
+}
+
+export const resolveVideoEncoding: ResolveVideoEncoding = (option, callback) => {
+  TeyvatBridge.resolveVideoEncoding(
+    UTSAndroid.getAppContext(),
+    option.width.toString(),
+    option.height.toString(),
+    option.frameRate.toString(),
+    (raw: string) => {
+      callback(JSON.parse<NativeResult<NativeVideoEncoding>>(raw)!)
+    },
+  )
+}
+
+export const getExportTask: GetExportTask = (option, callback) => {
+  TeyvatBridge.getExportTask(option.taskId, (raw: string) => {
+    callback(JSON.parse<NativeResult<NativeExportSnapshot>>(raw)!)
+  })
+}
+
+export const cancelExport: CancelExport = (option, callback) => {
+  TeyvatBridge.cancelExport(option.taskId, (raw: string) => {
+    callback(JSON.parse<NativeResult<NativeExportSnapshot>>(raw)!)
+  })
+}
+
+export const saveExportResult: SaveExportResult = (option, callback) => {
+  TeyvatBridge.saveExportResult(
+    UTSAndroid.getAppContext(),
+    option.taskId,
+    (raw: string) => {
+      callback(JSON.parse<NativeResult<NativeExportSnapshot>>(raw)!)
+    },
+  )
+}
+
+export const startPreview: StartPreview = (option, callback) => {
+  TeyvatBridge.startPreview(
+    UTSAndroid.getUniActivity(),
+    option.planJson,
+    option.projectId,
+    option.projectRevision,
+    (raw: string) => {
+      callback(JSON.parse<NativeResult<NativePreviewSnapshot>>(raw)!)
+    },
+  )
+}
+
+export const getPreviewTask: GetPreviewTask = (option, callback) => {
+  TeyvatBridge.getPreviewTask(option.taskId, (raw: string) => {
+    callback(JSON.parse<NativeResult<NativePreviewSnapshot>>(raw)!)
+  })
+}
+
+export const releasePreviewTask: ReleasePreviewTask = (option, callback) => {
+  TeyvatBridge.releasePreviewTask(option.taskId, (raw: string) => {
+    callback(JSON.parse<NativeResult<NativePreviewSnapshot>>(raw)!)
+  })
+}
+
+export const seekPreview: SeekPreview = (option, callback) => {
+  TeyvatBridge.seekPreview(
+    option.taskId,
+    option.positionMs.toString(),
+    option.scrubbing,
+    (raw: string) => {
+      callback(JSON.parse<NativeResult<NativePreviewSnapshot>>(raw)!)
+    },
+  )
+}
+
+export const setPreviewPlaying: SetPreviewPlaying = (option, callback) => {
+  TeyvatBridge.setPreviewPlaying(option.taskId, option.playing, (raw: string) => {
+    callback(JSON.parse<NativeResult<NativePreviewSnapshot>>(raw)!)
+  })
+}
+
+export const attachPreviewSurface: AttachPreviewSurface = (option, callback) => {
+  TeyvatBridge.attachPreviewSurface(
+    option.taskId,
+    option.x.toString(),
+    option.y.toString(),
+    option.width.toString(),
+    option.height.toString(),
+    (raw: string) => {
+      callback(JSON.parse<NativeResult<NativePreviewSnapshot>>(raw)!)
+    },
+  )
+}
+
+export const detachPreviewSurface: DetachPreviewSurface = (option, callback) => {
+  TeyvatBridge.detachPreviewSurface(option.taskId, (raw: string) => {
+    callback(JSON.parse<NativeResult<NativePreviewSnapshot>>(raw)!)
+  })
+}
+
+export const pickCardImage: PickCardImage = (callback) => {
+  TeyvatBridge.pickCardImage(UTSAndroid.getUniActivity(), (raw: string) => {
+    callback(JSON.parse<NativeResult<NativeCardPick | null>>(raw)!)
+  })
+}
+
+export const cleanupCardImages: CleanupCardImages = (option, callback) => {
+  TeyvatBridge.cleanupCardImages(
+    UTSAndroid.getAppContext(),
+    JSON.stringify(option.referencedFileNames),
+    (raw: string) => {
+      callback(JSON.parse<NativeResult<NativeEmpty>>(raw)!)
+    },
+  )
+}
+
+export const inspectCardImage: InspectCardImage = (option, callback) => {
+  TeyvatBridge.inspectCardImage(
+    UTSAndroid.getAppContext(),
+    option.fileName,
+    (raw: string) => {
+      callback(JSON.parse<NativeResult<NativeCardInspection>>(raw)!)
+    },
+  )
+}
+
+export const cropCardImage: CropCardImage = (option, callback) => {
+  TeyvatBridge.cropCardImage(
+    UTSAndroid.getAppContext(),
+    option.sourceFileName,
+    option.x.toString(),
+    option.y.toString(),
+    option.width.toString(),
+    option.height.toString(),
+    (raw: string) => {
+      callback(JSON.parse<NativeResult<NativeCardPick>>(raw)!)
+    },
+  )
+}
+
+export const removeCardImage: RemoveCardImage = (option, callback) => {
+  TeyvatBridge.removeCardImage(
+    UTSAndroid.getAppContext(),
+    option.fileName,
+    (raw: string) => {
+      callback(JSON.parse<NativeResult<NativeEmpty>>(raw)!)
+    },
+  )
+}
+
+export const getVideoThumbnails: GetVideoThumbnails = (option, callback) => {
+  TeyvatBridge.getVideoThumbnails(
+    UTSAndroid.getAppContext(),
+    option.assetId,
+    JSON.stringify(option.timesMs),
+    (raw: string) => {
+      callback(JSON.parse<NativeResult<NativeThumbnailBatch>>(raw)!)
+    },
+  )
+}
+
+export const getAudioWaveform: GetAudioWaveform = (option, callback) => {
+  TeyvatBridge.getAudioWaveform(
+    UTSAndroid.getAppContext(),
+    option.assetId,
+    option.buckets.toString(),
+    option.mode,
+    (raw: string) => {
+      callback(JSON.parse<NativeResult<NativeWaveformResult>>(raw)!)
+    },
+  )
+}
+
+UTSAndroid.onAppActivityResult(
+  (requestCode: Int, resultCode: Int, data: Intent | null) => {
+    TeyvatBridge.handleActivityResult(requestCode, resultCode, data)
+  },
+)

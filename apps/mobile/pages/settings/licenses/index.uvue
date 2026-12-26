@@ -1,0 +1,120 @@
+<template>
+  <wd-config-provider
+    :theme="mobileThemeState.theme"
+    :theme-config="MOBILE_THEME_CONFIG"
+    :custom-class="mobileThemeState.rootClass"
+    :custom-style="mobileThemeState.themeStyleText"
+  >
+    <scroll-view class="page" :class="mobileThemeState.rootClass">
+      <view class="page-header">
+        <text class="eyebrow">OPEN SOURCE</text>
+        <text class="page-title">开源许可</text>
+        <text class="page-subtitle">应用使用的第三方组件与许可信息。</text>
+      </view>
+
+      <view class="surface-soft project-card" @click="openProjectLicense">
+        <view class="row">
+          <view class="project-mark">
+            <wd-icon name="video-camera" size="22" :color="mobileThemeState.colors.fg1" />
+          </view>
+          <view class="row-copy">
+            <text class="row-title">TeyvatReel</text>
+            <text class="row-meta">MIT License · 版本 {{ appVersion }}</text>
+          </view>
+          <view class="row-arrow">
+            <wd-icon name="arrow-right" size="16" :color="mobileThemeState.colors.fg3" />
+          </view>
+        </view>
+      </view>
+
+      <text class="group-label">第三方组件与许可</text>
+      <view class="list-card">
+        <view
+          v-for="(entry, index) in entries"
+          :key="entry.id"
+          class="list-row"
+          :class="{ 'list-row-last': index === entries.length - 1 }"
+          @click="openEntry(entry)"
+        >
+          <view class="row-copy">
+            <text class="row-title">{{ entry.name }}</text>
+            <text class="row-meta">{{ entry.version }} · {{ entry.license }}</text>
+          </view>
+          <text class="license-pill">{{ entry.license }}</text>
+          <view class="row-arrow">
+            <wd-icon name="arrow-right" size="16" :color="mobileThemeState.colors.fg3" />
+          </view>
+        </view>
+      </view>
+
+      <view class="surface-soft note-card">
+        <text class="row-meta">点击组件可查看版权信息与许可证全文。</text>
+      </view>
+    </scroll-view>
+  </wd-config-provider>
+</template>
+
+<script setup lang="uts">
+import { MOBILE_LICENSE_ENTRIES, type MobileLicenseEntry } from '@/features/mobile-license-catalog'
+import {
+  MOBILE_THEME_CONFIG,
+  mobileThemeState,
+} from '@/features/mobile-theme'
+import { navigateTo } from '@/features/mobile-services'
+
+const entries = MOBILE_LICENSE_ENTRIES
+const appVersion = uni.getAppBaseInfo().appVersion.length > 0
+  ? uni.getAppBaseInfo().appVersion
+  : '0.1.0'
+
+function openEntry(entry: MobileLicenseEntry): void {
+  uni.setStorageSync('tr:licenseId', entry.id)
+  navigateTo('/pages/settings/license-detail/index')
+}
+
+function openProjectLicense(): void {
+  uni.setStorageSync('tr:licenseId', '__project__')
+  navigateTo('/pages/settings/license-detail/index')
+}
+</script>
+
+<style>
+.project-card {
+  margin-bottom: 28rpx;
+}
+.project-mark {
+  width: 64rpx;
+  height: 64rpx;
+  margin-right: 16rpx;
+  border-radius: 18rpx;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+}
+.group-label {
+  display: flex;
+  padding: 6rpx 6rpx 16rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 34rpx;
+  color: var(--tr-fg-3);
+}
+.license-pill {
+  margin-right: 10rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background-color: var(--tr-bg-3);
+  color: var(--tr-fg-2);
+  font-size: 21rpx;
+  line-height: 30rpx;
+}
+.note-card {
+  margin-top: 6rpx;
+  margin-bottom: 0;
+}
+.row-arrow {
+  width: 30rpx;
+  align-items: center;
+  justify-content: center;
+}
+</style>

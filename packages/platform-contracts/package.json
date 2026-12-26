@@ -1,0 +1,18 @@
+{
+  "name": "@teyvat-reel/platform-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TeyvatReel 桌面端与移动端共同实现的平台无关契约：素材库、预览、项目存储、设置与导出",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@teyvat-reel/domain": "workspace:*",
+    "@teyvat-reel/project-format": "workspace:*"
+  }
+}

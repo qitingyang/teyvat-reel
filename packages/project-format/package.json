@@ -1,0 +1,18 @@
+{
+  "name": "@teyvat-reel/project-format",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TeyvatReel 跨端项目文档格式、版本迁移、稳定序列化与平台字段边界",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@teyvat-reel/domain": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

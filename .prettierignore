@@ -1,4 +1,7 @@
+node_modules
 out
 dist
-node_modules
 pnpm-lock.yaml
+apps/mobile/unpackage
+apps/mobile/.hbuilderx
+apps/mobile/features/mobile-license-catalog.ts

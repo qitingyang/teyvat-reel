@@ -1,9 +1,8 @@
 {
-  "name": "teyvat-reel",
-  "version": "0.2.0",
-  "main": "./out/main/index.js",
+  "name": "teyvat-reel-workspace",
+  "version": "0.3.0",
   "private": true,
-  "description": "面向《原神》视频素材的本地桌面端创作工具，当前支持角色合集剪辑与导出",
+  "description": "TeyvatReel 双端单仓：Windows Electron 桌面端与 uni-app x Android 移动端",
   "license": "MIT",
   "author": "qitingyang",
   "repository": {
@@ -14,45 +13,32 @@
     "node": ">=22"
   },
   "packageManager": "pnpm@12.5.1",
-  "devDependencies": {
-    "@eslint/js": "10.0.1",
-    "@tailwindcss/vite": "4.3.5",
-    "@types/node": "26.6.11",
-    "@vitejs/plugin-vue": "6.0.11",
-    "electron": "45.5.0",
-    "electron-builder": "26.18.0",
-    "electron-vite": "6.0.0",
-    "eslint": "10.16.0",
-    "eslint-config-prettier": "10.1.9",
-    "eslint-plugin-vue": "10.12.1",
-    "lucide-vue-next": "1.0.0",
-    "mediabunny": "1.66.5",
-    "prettier": "3.10.1",
-    "tailwindcss": "4.3.5",
-    "typescript": "5.9.3",
-    "typescript-eslint": "8.74.0",
-    "vite": "8.4.0",
-    "vue": "3.5.46",
-    "vue-eslint-parser": "10.4.2",
-    "vue-tsc": "3.3.14",
-    "zod": "4.6.7"
-  },
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
-    "start": "electron-vite preview",
-    "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
-    "typecheck:web": "vue-tsc --noEmit -p tsconfig.web.json --composite false",
-    "typecheck": "pnpm typecheck:node && pnpm typecheck:web",
-    "lint": "eslint .",
+    "dev": "pnpm --filter ./apps/desktop dev",
+    "dev:desktop": "pnpm --filter ./apps/desktop dev",
+    "dev:mobile": "pnpm --filter ./apps/mobile dev:app",
+    "mobile:open": "node ../release-tools/hbuilderx-cli.mjs open",
+    "mobile:compile": "node ../release-tools/hbuilderx-cli.mjs compile",
+    "mobile:resources": "pnpm --filter ./apps/mobile resource:app",
+    "start": "pnpm --filter ./apps/desktop start",
+    "build": "pnpm --filter ./apps/desktop build",
+    "build:desktop": "pnpm --filter ./apps/desktop build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "eslint packages scripts && pnpm --filter ./apps/desktop lint && pnpm --filter ./apps/mobile lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "notices:generate": "node scripts/third-party-notices.mjs",
-    "notices:check": "node scripts/third-party-notices.mjs --check",
-    "package:dir": "pnpm notices:check && pnpm build && electron-builder --dir",
-    "package": "pnpm notices:check && pnpm build && electron-builder --win"
+    "notices:generate": "node scripts/license-notices.mjs generate",
+    "notices:check": "node scripts/license-notices.mjs check",
+    "notices:audit": "node scripts/license-notices.mjs audit",
+    "package:dir": "pnpm --filter ./apps/desktop package:dir",
+    "package": "pnpm --filter ./apps/desktop package"
   },
-  "dependencies": {
-    "electron-updater": "6.8.11"
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "prettier": "3.10.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0"
   }
 }

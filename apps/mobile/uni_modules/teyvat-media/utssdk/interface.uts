@@ -1,0 +1,288 @@
+export type NativeError = {
+  code: string
+  message: string
+  diagnostic?: string
+}
+
+export type NativeResult<T> = {
+  ok: boolean
+  value?: T | null
+  error?: NativeError
+}
+
+export type NativeAccess = {
+  state: string
+  message: string | null
+}
+
+export type NativeLibraryAsset = {
+  id: string
+  kind: string
+  label: string
+  group: string | null
+  character: string | null
+  durationMs: number | null
+  relativeRef: string | null
+  available: boolean
+  issue: string | null
+}
+
+export type NativeLibraryIssue = {
+  code: string
+  message: string
+  assetId?: string
+}
+
+export type NativeLibrarySnapshot = {
+  access: NativeAccess
+  items: NativeLibraryAsset[]
+  issues: NativeLibraryIssue[]
+  scannedAt: string
+}
+
+export type NativeExportProgress = {
+  phase: string
+  completed: number
+  total: number
+  percent: number
+}
+
+export type NativeExportArtifact = {
+  fileName: string
+  mimeType: string
+  width: number
+  height: number
+  durationMs: number
+}
+
+export type NativeExportedFile = {
+  fileName: string
+  width: number
+  height: number
+  durationMs: number
+  displayLocation: string | null
+}
+
+export type NativeVideoEncoding = {
+  width: number
+  height: number
+  encoderName: string
+}
+
+export type NativeExportSnapshot = {
+  taskId: string
+  projectId: string
+  projectRevision: string
+  status: string
+  progress: NativeExportProgress
+  artifact: NativeExportArtifact | null
+  exportedFile: NativeExportedFile | null
+  error: NativeError | null
+}
+
+export type NativePreviewSnapshot = {
+  taskId: string
+  projectId: string
+  projectRevision: string
+  status: string
+  positionMs: number
+  durationMs: number
+  playing: boolean
+  hasRenderedFrame: boolean
+  error: NativeError | null
+}
+
+export type NativeCardPick = {
+  fileName: string
+}
+
+export type NativeCardInspection = {
+  width: number
+  height: number
+  previewDataUri: string
+}
+
+export type NativeCallback = (result: any) => void
+
+export type NativeEmpty = {
+  ok: boolean
+}
+
+export type Initialize = (callback: NativeCallback) => void
+
+export type GetLibraryAccess = (callback: NativeCallback) => void
+
+export type ChooseMediaDirectory = (
+  callback: NativeCallback,
+) => void
+
+export type ScanMediaDirectory = (
+  callback: NativeCallback,
+) => void
+
+export type NativeTaskOptions = {
+  taskId: string
+}
+
+export type NativeStartExportOptions = {
+  planJson: string
+  projectId: string
+  projectRevision: string
+}
+
+export type NativeVideoEncodingOptions = {
+  width: number
+  height: number
+  frameRate: number
+}
+
+export type NativePreviewSeekOptions = {
+  taskId: string
+  positionMs: number
+  scrubbing: boolean
+}
+
+export type NativePreviewPlayingOptions = {
+  taskId: string
+  playing: boolean
+}
+
+export type NativePreviewSurfaceOptions = {
+  taskId: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export type NativeCardOptions = {
+  fileName: string
+}
+
+export type NativeCardCropOptions = {
+  sourceFileName: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export type NativeCardCleanupOptions = {
+  referencedFileNames: string[]
+}
+
+export type StartExport = (
+  option: NativeStartExportOptions,
+  callback: NativeCallback,
+) => void
+
+export type ResolveVideoEncoding = (
+  option: NativeVideoEncodingOptions,
+  callback: NativeCallback,
+) => void
+
+export type StartPreview = (
+  option: NativeStartExportOptions,
+  callback: NativeCallback,
+) => void
+
+export type GetPreviewTask = (
+  option: NativeTaskOptions,
+  callback: NativeCallback,
+) => void
+
+export type SeekPreview = (
+  option: NativePreviewSeekOptions,
+  callback: NativeCallback,
+) => void
+
+export type SetPreviewPlaying = (
+  option: NativePreviewPlayingOptions,
+  callback: NativeCallback,
+) => void
+
+export type AttachPreviewSurface = (
+  option: NativePreviewSurfaceOptions,
+  callback: NativeCallback,
+) => void
+
+export type DetachPreviewSurface = (
+  option: NativeTaskOptions,
+  callback: NativeCallback,
+) => void
+
+export type ReleasePreviewTask = (
+  option: NativeTaskOptions,
+  callback: NativeCallback,
+) => void
+
+export type GetExportTask = (
+  option: NativeTaskOptions,
+  callback: NativeCallback,
+) => void
+
+export type CancelExport = (
+  option: NativeTaskOptions,
+  callback: NativeCallback,
+) => void
+
+export type SaveExportResult = (
+  option: NativeTaskOptions,
+  callback: NativeCallback,
+) => void
+
+export type PickCardImage = (callback: NativeCallback) => void
+
+export type CleanupCardImages = (
+  option: NativeCardCleanupOptions,
+  callback: NativeCallback,
+) => void
+
+export type InspectCardImage = (
+  option: NativeCardOptions,
+  callback: NativeCallback,
+) => void
+
+export type CropCardImage = (
+  option: NativeCardCropOptions,
+  callback: NativeCallback,
+) => void
+
+export type RemoveCardImage = (
+  option: NativeCardOptions,
+  callback: NativeCallback,
+) => void
+
+export type NativeThumbnailOptions = {
+  assetId: string
+  timesMs: number[]
+}
+
+export type NativeThumbnailFrame = {
+  timeMs: number
+  dataUri: string
+}
+
+export type NativeThumbnailBatch = {
+  frames: NativeThumbnailFrame[]
+}
+
+export type NativeWaveformOptions = {
+  assetId: string
+  buckets: number
+  mode: string
+}
+
+export type NativeWaveformResult = {
+  peaks: number[]
+}
+
+export type GetVideoThumbnails = (
+  option: NativeThumbnailOptions,
+  callback: NativeCallback,
+) => void
+
+export type GetAudioWaveform = (
+  option: NativeWaveformOptions,
+  callback: NativeCallback,
+) => void

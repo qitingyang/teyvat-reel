@@ -1,0 +1,2730 @@
+<template>
+  <wd-config-provider
+    :theme="mobileThemeState.theme"
+    :theme-config="MOBILE_THEME_CONFIG"
+    :custom-class="mobileThemeState.previewRootClass"
+    :custom-style="mobileThemeState.themeStyleText"
+  >
+    <view class="tr-page" :class="mobileThemeState.previewRootClass">
+      <view class="tr-status-space"></view>
+
+      <view class="tr-topbar">
+        <view
+          class="tr-topbar-back"
+          :class="leavingUi ? 'tr-disabled' : ''"
+          @click="backToPrevious"
+        >
+          <wd-icon name="arrow-left" size="23" :color="mobileThemeState.colors.fg1" />
+        </view>
+
+        <view class="tr-topbar-copy">
+          <text class="tr-project-name">{{ documentName }}</text>
+          <view class="tr-save-row">
+            <view class="tr-save-dot" :class="fatalError !== '' ? 'tr-save-dot-error' : ''"></view>
+            <text class="tr-save-label">{{ saveStateLabel }}</text>
+          </view>
+        </view>
+
+        <view class="tr-topbar-actions">
+          <view
+            class="tr-edit-button"
+            :class="leavingUi ? 'tr-export-button-disabled' : ''"
+            @click="openProjectEditor"
+          >
+            <text class="tr-edit-text">编辑项目</text>
+          </view>
+          <view
+            class="tr-export-button"
+            :class="leavingUi || scene === null ? 'tr-export-button-disabled' : ''"
+            @click="goExport"
+          >
+            <text class="tr-export-text">导出</text>
+            <wd-icon name="upload" size="16" :color="mobileThemeState.colors.onPrimary" />
+          </view>
+        </view>
+      </view>
+
+      <view v-if="scene === null" class="tr-state-wrap">
+        <view class="tr-state-card">
+          <view class="tr-state-mark" :class="fatalError !== '' ? 'tr-state-mark-error' : ''">
+            <wd-icon
+              :name="fatalError !== '' ? 'exclamation-circle' : 'play-arrow-fill'"
+              size="28"
+              :color="fatalError !== '' ? mobileThemeState.colors.err : mobileThemeState.colors.fg1"
+            />
+          </view>
+          <text class="tr-state-title">{{ fatalError !== '' ? '暂时无法打开预览' : '正在打开项目' }}</text>
+          <text class="tr-state-copy">
+            {{ fatalError !== '' ? fatalError : '正在打开项目并检查素材，请稍候。' }}
+          </text>
+          <view v-if="fatalError !== ''" class="tr-state-actions">
+            <view class="tr-state-primary" @click="retryInitialize">
+              <text class="tr-state-primary-text">重试</text>
+            </view>
+            <view class="tr-state-secondary" @click="openProjectEditor">
+              <text class="tr-state-secondary-text">编辑项目</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view v-else class="tr-workbench">
+        <view class="tr-preview-card">
+          <view class="tr-preview-meta">
+            <view :class="previewBadgeClass">
+              <view class="tr-preview-badge-dot" :class="previewBadgeDotClass"></view>
+              <text class="tr-preview-badge-text">{{ previewBadgeLabel }}</text>
+            </view>
+            <text class="tr-spec-chip">{{ resolutionLabel }} · {{ fpsLabel }}</text>
+          </view>
+
+          <view class="tr-preview-stage" :style="previewStageStyle">
+            <view id="tr-preview-frame" class="tr-preview-frame" :style="previewFrameStyle">
+              <view v-if="!hasRenderedFrame" class="tr-preview-placeholder">
+                <view class="tr-preview-loader"></view>
+                <text class="tr-preview-placeholder-text">{{ previewLoadingLabel }}</text>
+              </view>
+            </view>
+
+            <view v-if="nativeError !== ''" class="tr-preview-error">
+              <text class="tr-preview-error-title">画面暂时无法显示</text>
+              <text class="tr-preview-error-copy">{{ nativeError }}</text>
+              <view
+                class="tr-preview-retry"
+                :class="retryBusy ? 'tr-disabled' : ''"
+                @click="retryPreview"
+              >
+                <text class="tr-preview-retry-text">{{ retryBusy ? '正在重试…' : '重新加载画面' }}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <view class="tr-controls">
+          <view class="tr-time-group">
+            <text class="tr-time-current">{{ currentTimeLabel }}</text>
+            <text class="tr-time-total">/ {{ durationLabel }}</text>
+          </view>
+
+          <view class="tr-transport">
+            <view
+              class="tr-transport-button"
+              :class="controlsDisabled() ? 'tr-disabled' : ''"
+              @click="stepFrame(-1)"
+            >
+              <wd-icon name="skip-previous" size="20" :color="mobileThemeState.colors.fg2" />
+            </view>
+            <view
+              class="tr-transport-primary"
+              :class="controlsDisabled() ? 'tr-disabled' : ''"
+              @click="togglePlayback"
+            >
+              <wd-icon
+                :name="playing ? 'pause' : 'play-arrow-fill'"
+                size="25"
+                :color="mobileThemeState.colors.onPrimary"
+              />
+            </view>
+            <view
+              class="tr-transport-button"
+              :class="controlsDisabled() ? 'tr-disabled' : ''"
+              @click="stepFrame(1)"
+            >
+              <wd-icon name="skip-next" size="20" :color="mobileThemeState.colors.fg2" />
+            </view>
+          </view>
+        </view>
+
+        <view class="tr-timeline-section">
+          <view class="tr-timeline-head">
+            <view class="tr-timeline-heading">
+              <text class="tr-timeline-title">时间线</text>
+            </view>
+            <view class="tr-zoom-controls">
+              <view
+                class="tr-zoom-button"
+                :class="canZoomOut ? '' : 'tr-zoom-disabled'"
+                @click="zoomTimelineOut"
+              >
+                <text class="tr-zoom-text">−</text>
+              </view>
+              <view class="tr-zoom-button tr-zoom-fit" @click="fitTimeline">
+                <text class="tr-zoom-text">适配</text>
+              </view>
+              <view
+                class="tr-zoom-button"
+                :class="canZoomIn ? '' : 'tr-zoom-disabled'"
+                @click="zoomTimelineIn"
+              >
+                <text class="tr-zoom-text">＋</text>
+              </view>
+            </view>
+          </view>
+
+          <view class="tr-timeline-body">
+            <view class="tr-track-labels">
+              <view class="tr-track-labels-head">
+                <text class="tr-track-labels-head-text">轨道</text>
+              </view>
+              <view
+                v-for="row in trackRows"
+                :key="'label-' + row.id"
+                class="tr-track-label"
+                :class="'tr-track-label-' + row.id"
+              >
+                <view class="tr-track-label-badge" :class="'tr-track-label-badge-' + row.id">
+                  <text
+                    class="tr-track-label-badge-text"
+                    :class="'tr-track-label-badge-text-' + row.id"
+                  >{{ row.badge }}</text>
+                </view>
+                <text class="tr-track-label-name">{{ row.name }}</text>
+              </view>
+            </view>
+
+            <view id="tr-timeline-viewport" class="tr-timeline-viewport">
+              <scroll-view
+                id="tr-timeline-scroll"
+                class="tr-timeline-scroll"
+                direction="horizontal"
+                :scroll-left="timelineScrollLeft"
+                :show-scrollbar="false"
+                @scroll="onTimelineScroll"
+                @scrollend="onTimelineScrollEnd"
+                @touchstart="onTimelineTouchStart"
+                @touchmove="onTimelineTouchMove"
+                @touchend="onTimelineTouchEnd"
+                @touchcancel="onTimelineTouchEnd"
+              >
+                <view class="tr-timeline-canvas" :style="timelineCanvasStyle">
+                  <view class="tr-timeline-spacer" :style="timelineSpacerStyle"></view>
+
+                  <view class="tr-timeline-data" :style="timelineDataStyle">
+                    <view class="tr-ruler-row">
+                      <view
+                        v-for="tick in rulerTicks"
+                        :key="tick.key"
+                        class="tr-ruler-tick"
+                        :class="tick.major ? 'tr-ruler-tick-major' : ''"
+                        :style="rulerTickStyle(tick)"
+                      >
+                        <text
+                          v-if="tick.major"
+                          class="tr-ruler-label"
+                        >{{ tick.label }}</text>
+                        <view
+                          class="tr-ruler-mark"
+                          :class="tick.major ? 'tr-ruler-mark-major' : ''"
+                        ></view>
+                      </view>
+                    </view>
+
+                    <view
+                      v-for="row in trackRows"
+                      :key="row.id"
+                      class="tr-track-row"
+                      :class="'tr-track-row-' + row.id"
+                    >
+                      <view
+                        v-if="row.segments.length === 0"
+                        class="tr-track-empty"
+                        :style="trackEmptyStyle()"
+                      >
+                        <text class="tr-track-empty-text">{{ emptyTrackLabel(row.id) }}</text>
+                      </view>
+                      <view
+                        v-for="segment in row.segments"
+                        :key="segment.id"
+                        :class="segmentClass(segment)"
+                        :style="segmentStyle(segment)"
+                        @click="selectSegment(segment)"
+                      >
+                        <view v-if="isVisualSegment(segment)" class="tr-clip-strip">
+                          <view
+                            v-for="frame in clipFrames(segment)"
+                            :key="frame.key"
+                            class="tr-clip-frame"
+                          >
+                            <image
+                              v-if="frame.uri !== ''"
+                              class="tr-clip-image"
+                              :src="frame.uri"
+                              mode="aspectFill"
+                            />
+                            <view
+                              v-else
+                              class="tr-clip-fallback"
+                              :style="frame.fallbackStyle"
+                            >
+                              <text v-if="frame.label !== ''" class="tr-clip-fallback-text">{{ frame.label }}</text>
+                            </view>
+                          </view>
+                          <view v-if="showClipCaption(segment)" class="tr-clip-caption">
+                            <text class="tr-clip-caption-text">{{ segment.title }}</text>
+                          </view>
+                        </view>
+                        <view v-else class="tr-wave-strip">
+                          <view class="tr-wave-baseline" flatten></view>
+                          <view
+                            v-for="bar in waveformBars(segment)"
+                            :key="bar.key"
+                            class="tr-wave-bar"
+                            :class="'tr-wave-bar-' + segment.track"
+                            :style="bar.style"
+                            flatten
+                          />
+                        </view>
+                      </view>
+                    </view>
+                  </view>
+
+                  <view class="tr-timeline-spacer" :style="timelineSpacerStyle"></view>
+                </view>
+              </scroll-view>
+
+              <view
+                v-if="timelineViewportWidth > 0"
+                class="tr-playhead"
+              >
+                <view class="tr-playhead-line"></view>
+                <view class="tr-playhead-cap"></view>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view
+        v-if="scene !== null"
+        class="tr-bottom-panel"
+        :style="bottomPanelStyle"
+      >
+        <view class="tr-bottom-handle"></view>
+
+        <view v-if="selectedSegment !== null" class="tr-inspector">
+          <view class="tr-inspector-head">
+            <view class="tr-inspector-heading">
+              <view class="tr-inspector-title-row">
+                <text class="tr-inspector-title">{{ selectedSegment.title }}</text>
+                <text class="tr-inspector-badge">{{ trackDisplayName(selectedSegment.track) }}</text>
+              </view>
+              <text class="tr-inspector-range">{{ segmentRangeLabel(selectedSegment) }}</text>
+            </view>
+            <view class="tr-inspector-close" @click="clearSelection">
+              <wd-icon name="close" size="19" :color="mobileThemeState.colors.fg3" />
+            </view>
+          </view>
+
+          <view class="tr-inspector-actions">
+            <view
+              class="tr-action-primary"
+              :class="controlsDisabled() ? 'tr-disabled' : ''"
+              @click="playSelectedSegment"
+            >
+              <wd-icon name="play-arrow-fill" size="16" :color="mobileThemeState.colors.onPrimary" />
+              <text class="tr-action-primary-text">从此处播放</text>
+            </view>
+          </view>
+        </view>
+
+        <view v-else class="tr-summary-compact">
+          <view class="tr-summary-main">
+            <text class="tr-summary-title">{{ durationLabel }}</text>
+            <text class="tr-summary-meta">{{ sceneSummaryLabel }}</text>
+          </view>
+          <text class="tr-summary-hint">点按片段查看详情</text>
+        </view>
+      </view>
+
+    </view>
+  </wd-config-provider>
+</template>
+
+<script setup lang="uts">
+import { computed, nextTick, ref } from 'vue'
+import { onBackPress, onHide, onReady, onShow, onUnload } from '@dcloudio/uni-app'
+import type { LibraryView } from '@teyvat-reel/platform-contracts'
+import type { ProjectDocument } from '@teyvat-reel/project-format'
+import {
+  MOBILE_THEME_CONFIG,
+  mobileThemeState,
+} from '@/features/mobile-theme'
+import {
+  activeProjectId,
+  attachMobilePreviewSurface,
+  detachMobilePreviewSurface,
+  ensureDefaultMobileBgm,
+  getMobileAudioWaveform,
+  getMobilePreviewTask,
+  getMobileVideoThumbnails,
+  loadLibrary,
+  loadProject,
+  redirectTo,
+  releaseMobilePreviewTask,
+  seekMobilePreview,
+  setMobilePreviewPlaying,
+  startMobilePreview,
+} from '@/features/mobile-services'
+import {
+  buildMobileEditorScene,
+  type MobileEditorScene,
+  type MobileEditorSegment,
+  type MobileEditorTrackId,
+} from '@/features/mobile-export-plan'
+import type { MobilePreviewSnapshot } from '@/platform/mobile-preview'
+
+type EditorTrackRow = {
+  id: MobileEditorTrackId
+  badge: string
+  name: string
+  segments: readonly MobileEditorSegment[]
+}
+
+type RulerTick = {
+  key: string
+  second: number
+  major: boolean
+  label: string
+}
+
+type ClipFrame = {
+  key: string
+  uri: string
+  label: string
+  fallbackStyle: string
+}
+
+type WaveformBar = {
+  key: string
+  style: string
+}
+
+type ThumbnailRequest = {
+  assetId: string
+  timesMs: number[]
+}
+
+type WaveformRequest = {
+  assetId: string
+  buckets: number
+  mode: 'peak' | 'rms'
+}
+
+type EditorRect = {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+type FrameSize = {
+  width: number
+  height: number
+}
+
+const PREVIEW_RETURN_POSITION_PREFIX = 'tr:previewReturnPosition:'
+const MIN_TIMELINE_PIXELS_PER_SECOND = 8
+const MAX_TIMELINE_PIXELS_PER_SECOND = 120
+const TIMELINE_ZOOM_STEP = 8
+const DEFAULT_VISIBLE_SECONDS = 24
+const DEFAULT_TIMELINE_PIXELS_PER_SECOND = 16
+const CLIP_FRAME_POSITIONS: number[] = [0.15, 0.5, 0.85]
+const WAVEFORM_BUCKETS_PER_SECOND = 40
+const WAVEFORM_MIN_BUCKETS = 64
+const WAVEFORM_MAX_BUCKETS = 32000
+const WAVEFORM_BAR_WIDTH = 2
+const WAVEFORM_BAR_GAP = 1
+const WAVEFORM_MAX_BARS = 8192
+
+const initialWindow = uni.getWindowInfo()
+const windowWidth = ref<number>(initialWindow.windowWidth > 0 ? initialWindow.windowWidth : 360)
+const windowHeight = ref<number>(initialWindow.windowHeight > 0 ? initialWindow.windowHeight : 800)
+
+const document = ref<ProjectDocument | null>(null)
+const libraryView = ref<LibraryView | null>(null)
+const scene = ref<MobileEditorScene | null>(null)
+const task = ref<MobilePreviewSnapshot | null>(null)
+const loading = ref(true)
+const fatalError = ref('')
+const nativeError = ref('')
+const leavingUi = ref(false)
+const retryBusy = ref(false)
+
+const positionMs = ref(0)
+const timelineViewportWidth = ref<number>(
+  Math.max(220, (initialWindow.windowWidth > 0 ? initialWindow.windowWidth : 360) - 72),
+)
+const timelineScrollLeft = ref(0)
+const selectedSegmentId = ref('')
+const timelinePixelsPerSecond = ref<number>(DEFAULT_TIMELINE_PIXELS_PER_SECOND)
+const thumbnailCache = ref<Record<string, string>>({})
+const waveformCache = ref<Record<string, number[]>>({})
+
+let initialized = false
+let bootstrapRunning = false
+let pageReady = false
+let pageVisible = false
+let leaving = false
+let allowProgrammaticBack = false
+let visibilityGeneration = 0
+let previewStarting = false
+let positionPinned = false
+
+let pollTimer: number | null = null
+let pollGeneration = 0
+let attachTimer: number | null = null
+let attachAttempt = 0
+let timelineFinalizeTimer: number | null = null
+
+let timelineTouchDown = false
+let timelineUserActive = false
+let timelineScrubbed = false
+let timelineZoomInitialized = false
+let timelineMediaGeneration = 0
+let timelineMediaRequested = false
+let pinchActive = false
+let pinchStartDistance = 1
+let pinchStartPixelsPerSecond = DEFAULT_TIMELINE_PIXELS_PER_SECOND
+let pinchAnchorMs = 0
+
+let seekRunning = false
+let queuedSeekMs: number | null = null
+let queuedSeekScrubbing = false
+let playAfterSeek = false
+let controlPending = false
+let playStarting = false
+
+const documentName = computed<string>(() => document.value?.name ?? '正在打开项目')
+const saveStateLabel = computed<string>(() => {
+  if (fatalError.value !== '') return '项目打开失败'
+  if (loading.value) return '正在打开项目'
+  return '可预览'
+})
+const totalDurationMs = computed<number>(() => {
+  const current = scene.value
+  return current === null ? 0 : Math.max(1, Math.round(current.totalDuration * 1000))
+})
+const currentTimeLabel = computed<string>(() => formatTime(positionMs.value))
+const durationLabel = computed<string>(() => formatTime(totalDurationMs.value))
+const resolutionLabel = computed<string>(() => {
+  const current = scene.value
+  return current === null ? '' : `${current.width} × ${current.height}`
+})
+const fpsLabel = computed<string>(() => {
+  const current = scene.value
+  return current === null ? '' : `${current.fps} fps`
+})
+const playing = computed<boolean>(() => task.value?.playing === true)
+const hasRenderedFrame = computed<boolean>(() => task.value?.hasRenderedFrame === true)
+const previewLoadingLabel = computed<string>(() => {
+  return '加载中…'
+})
+const previewBadgeLabel = computed<string>(() => {
+  if (nativeError.value !== '') return '预览暂时不可用'
+  if (playing.value) return '播放中'
+  if (hasRenderedFrame.value) return '预览'
+  return '加载中'
+})
+const previewBadgeClass = computed<string>(() =>
+  nativeError.value !== ''
+    ? 'tr-preview-badge tr-preview-badge-error'
+    : 'tr-preview-badge',
+)
+const previewBadgeDotClass = computed<string>(() =>
+  nativeError.value !== ''
+    ? 'tr-preview-badge-dot tr-preview-badge-dot-error'
+    : 'tr-preview-badge-dot',
+)
+
+const frameMaxWidth = computed<number>(() => Math.max(180, windowWidth.value - 48))
+const frameMaxHeight = computed<number>(() =>
+  Math.max(112, Math.min(190, windowHeight.value - 610)),
+)
+const previewFrameSize = computed<FrameSize>(() => {
+  const current = scene.value
+  if (current === null) return { width: 1, height: 1 }
+  const ratio = current.width / current.height
+  let width = frameMaxWidth.value
+  let height = width / ratio
+  if (height > frameMaxHeight.value) {
+    height = frameMaxHeight.value
+    width = height * ratio
+  }
+  return {
+    width: Math.max(1, Math.floor(width)),
+    height: Math.max(1, Math.floor(height)),
+  }
+})
+const previewFrameStyle = computed<string>(() => {
+  const size = previewFrameSize.value
+  return `width:${size.width}px;height:${size.height}px;`
+})
+const previewStageStyle = computed<string>(() =>
+  `height:${previewFrameSize.value.height}px;`,
+)
+const bottomPanelHeight = computed<number>(() =>
+  selectedSegmentId.value === '' ? 68 : 132,
+)
+const bottomPanelStyle = computed<string>(() =>
+  `height:${bottomPanelHeight.value}px;`,
+)
+const sceneSummaryLabel = computed<string>(() => {
+  const current = scene.value
+  if (current === null) return ''
+  const music = current.bgmName === null ? '无背景音乐' : `背景音乐：${current.bgmName}`
+  return `${current.sectionCount} 个元素 · ${current.travelerCount} 位旅行者 · ${music}`
+})
+
+const trackRows = computed<EditorTrackRow[]>(() => {
+  const current = scene.value
+  if (current === null) return []
+  return [
+    { id: 'opening', badge: 'V3', name: '开场', segments: current.tracks.opening },
+    { id: 'intro', badge: 'V2', name: '转场', segments: current.tracks.intro },
+    { id: 'clip', badge: 'V1', name: '角色', segments: current.tracks.clip },
+    { id: 'voice', badge: 'A1', name: '语音', segments: current.tracks.voice },
+    { id: 'music', badge: 'A2', name: '音乐', segments: current.tracks.music },
+  ]
+})
+
+const allSegments = computed<MobileEditorSegment[]>(() => {
+  const rows = trackRows.value
+  const result: MobileEditorSegment[] = []
+  const priority: string[] = ['opening', 'intro', 'clip', 'voice', 'music']
+  for (const trackId of priority) {
+    for (const row of rows) {
+      if (row.id !== trackId) continue
+      for (const segment of row.segments) result.push(segment)
+    }
+  }
+  return result
+})
+
+const selectedSegment = computed<MobileEditorSegment | null>(() => {
+  const selectedId = selectedSegmentId.value
+  if (selectedId === '') return null
+  for (const segment of allSegments.value) {
+    if (segment.id === selectedId) return segment
+  }
+  return null
+})
+
+const activeSegment = computed<MobileEditorSegment | null>(() => {
+  const current = scene.value
+  if (current === null) return null
+  const time = positionMs.value / 1000
+  const atEnd = positionMs.value >= totalDurationMs.value - 2
+  for (const segment of allSegments.value) {
+    const end = atEnd && segment.end >= current.totalDuration - 0.002
+      ? segment.end + 0.01
+      : segment.end
+    if (time >= segment.start && time < end) return segment
+  }
+  return null
+})
+
+const snapPointsMs = computed<number[]>(() => {
+  const points: number[] = []
+  for (const segment of allSegments.value) {
+    points.push(Math.round(segment.start * 1000))
+    points.push(Math.round(segment.end * 1000))
+  }
+  return points
+})
+
+const rulerStepSeconds = computed<number>(() => {
+  const pixels = timelinePixelsPerSecond.value
+  if (pixels >= 96) return 1
+  if (pixels >= 48) return 2
+  if (pixels >= 24) return 5
+  if (pixels >= 12) return 10
+  return 20
+})
+
+const rulerTicks = computed<RulerTick[]>(() => {
+  const current = scene.value
+  if (current === null) return []
+  const majorStep = rulerStepSeconds.value
+  const minorStep = majorStep <= 2 ? majorStep / 4 : majorStep / 5
+  const last = Math.ceil(current.totalDuration / majorStep) * majorStep
+  const ticks: RulerTick[] = []
+  let index = 0
+  while (index * minorStep <= last + 0.001) {
+    const second = Math.round(index * minorStep * 1000) / 1000
+    const majorIndex = Math.round(second / majorStep)
+    const major = Math.abs(second - majorIndex * majorStep) < 0.001
+    ticks.push({
+      key: second.toFixed(3),
+      second,
+      major,
+      label: major ? formatTime(second * 1000) : '',
+    })
+    index += 1
+  }
+  return ticks
+})
+
+const canZoomOut = computed<boolean>(
+  () => timelinePixelsPerSecond.value > MIN_TIMELINE_PIXELS_PER_SECOND,
+)
+const canZoomIn = computed<boolean>(
+  () => timelinePixelsPerSecond.value < MAX_TIMELINE_PIXELS_PER_SECOND,
+)
+const timelineHalfViewport = computed<number>(() =>
+  Math.max(0, Math.round(timelineViewportWidth.value / 2)),
+)
+const timelineDataWidth = computed<number>(() =>
+  Math.max(
+    1,
+    Math.ceil(
+      scene.value === null ? 0 : scene.value.totalDuration * timelinePixelsPerSecond.value,
+    ),
+  ),
+)
+const timelineCanvasStyle = computed<string>(() =>
+  `width:${timelineViewportWidth.value + timelineDataWidth.value}px;height:220px;`,
+)
+const timelineSpacerStyle = computed<string>(() =>
+  `width:${timelineHalfViewport.value}px;height:220px;`,
+)
+const timelineDataStyle = computed<string>(() =>
+  `width:${timelineDataWidth.value}px;height:220px;`,
+)
+function formatTime(milliseconds: number): string {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000))
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+}
+
+function formatPreciseTime(milliseconds: number): string {
+  const totalTenths = Math.max(0, Math.floor(milliseconds / 100))
+  const minutes = Math.floor(totalTenths / 600)
+  const seconds = Math.floor((totalTenths % 600) / 10)
+  const tenths = totalTenths % 10
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${tenths}`
+}
+
+function trackDisplayName(track: MobileEditorTrackId): string {
+  if (track === 'opening') return 'V3 · 开场'
+  if (track === 'intro') return 'V2 · 元素转场'
+  if (track === 'clip') return 'V1 · 角色片段'
+  if (track === 'voice') return 'A1 · 角色语音'
+  return 'A2 · 背景音乐'
+}
+
+function segmentRangeLabel(segment: MobileEditorSegment): string {
+  return `${formatPreciseTime(segment.start * 1000)} – ${formatPreciseTime(segment.end * 1000)} · ${segment.duration.toFixed(1)} 秒`
+}
+
+function segmentFallbackColor(segment: MobileEditorSegment): string {
+  const colors = mobileThemeState.colors
+  if (segment.kind === 'opening') return colors.trackOpening
+  if (segment.element === '风') return colors.elAnemoTint
+  if (segment.element === '火') return colors.elPyroTint
+  if (segment.element === '岩') return colors.elGeoTint
+  if (segment.element === '雷') return colors.elElectroTint
+  if (segment.element === '草') return colors.elDendroTint
+  if (segment.element === '水') return colors.elHydroTint
+  if (segment.element === '冰') return colors.elCryoTint
+  return colors.elOtherTint
+}
+
+function isVisualSegment(segment: MobileEditorSegment): boolean {
+  return segment.track === 'opening' || segment.track === 'intro' || segment.track === 'clip'
+}
+
+function emptyTrackLabel(track: MobileEditorTrackId): string {
+  if (track === 'opening') return '未添加开场'
+  if (track === 'intro') return '未添加元素转场'
+  if (track === 'clip') return '未添加角色片段'
+  if (track === 'voice') return '无角色语音'
+  return '未添加背景音乐'
+}
+
+function trackEmptyStyle(): string {
+  return `width:${timelineDataWidth.value}px;`
+}
+
+function segmentClass(segment: MobileEditorSegment): string {
+  let className = `tr-segment tr-segment-${segment.track} tr-segment-kind-${segment.kind}`
+  const active = activeSegment.value
+  if (selectedSegmentId.value === segment.id) {
+    className += ' tr-segment-selected'
+  } else if (active !== null && active.id === segment.id) {
+    className += ' tr-segment-current'
+  }
+  return className
+}
+
+function segmentStyle(segment: MobileEditorSegment): string {
+  const pixelsPerSecond = timelinePixelsPerSecond.value
+  const left = Math.round(segment.start * pixelsPerSecond)
+  const right = Math.round(segment.end * pixelsPerSecond)
+  return `left:${left}px;width:${Math.max(2, right - left)}px;`
+}
+
+function rulerTickStyle(tick: RulerTick): string {
+  return `left:${Math.round(tick.second * timelinePixelsPerSecond.value)}px;`
+}
+
+function thumbnailCacheKey(assetId: string, timeMs: number): string {
+  return `${assetId}@${timeMs}`
+}
+
+function clipFrameTimeMs(segment: MobileEditorSegment, frameIndex: number): number {
+  const position = frameIndex >= 0 && frameIndex < CLIP_FRAME_POSITIONS.length
+    ? CLIP_FRAME_POSITIONS[frameIndex]
+    : 0
+  const maximum = Math.max(0, Math.floor(segment.sourceDuration * 1000) - 50)
+  return Math.min(maximum, Math.max(0, Math.round(segment.sourceDuration * position * 1000)))
+}
+
+function clipFrames(segment: MobileEditorSegment): ClipFrame[] {
+  const frames: ClipFrame[] = []
+  const assetId = segment.sourceAssetId
+  const fallbackColor = segmentFallbackColor(segment)
+  for (let index = 0; index < CLIP_FRAME_POSITIONS.length; index += 1) {
+    let uri = ''
+    if (assetId !== null && segment.sourceDuration > 0) {
+      const timeMs = clipFrameTimeMs(segment, index)
+      uri = thumbnailCache.value[thumbnailCacheKey(assetId, timeMs)] ?? ''
+    }
+    let label = ''
+    if (index === 0) {
+      if (segment.kind === 'opening') label = '开场'
+      else if (segment.kind === 'intro') label = `${segment.element ?? ''}转场`
+      else label = segment.title
+    }
+    frames.push({
+      key: `${segment.id}-frame-${index}`,
+      uri,
+      label,
+      fallbackStyle: `background-color:${fallbackColor};`,
+    })
+  }
+  return frames
+}
+
+function showClipCaption(segment: MobileEditorSegment): boolean {
+  return Math.round(segment.duration * timelinePixelsPerSecond.value) >= 72
+}
+
+function waveformMode(segment: MobileEditorSegment): 'peak' | 'rms' {
+  return segment.track === 'music' ? 'rms' : 'peak'
+}
+
+function waveformBucketCount(segment: MobileEditorSegment): number {
+  if (segment.sourceDuration <= 0) return WAVEFORM_MIN_BUCKETS
+  return Math.min(
+    WAVEFORM_MAX_BUCKETS,
+    Math.max(WAVEFORM_MIN_BUCKETS, Math.ceil(segment.sourceDuration * WAVEFORM_BUCKETS_PER_SECOND)),
+  )
+}
+
+function waveformCacheKey(segment: MobileEditorSegment): string {
+  const assetId = segment.sourceAssetId
+  if (assetId === null) return ''
+  return `${assetId}:${waveformBucketCount(segment)}:${waveformMode(segment)}`
+}
+
+function waveformRangePeak(
+  values: readonly number[],
+  fromSeconds: number,
+  toSeconds: number,
+  sourceDuration: number,
+): number {
+  if (values.length === 0 || sourceDuration <= 0) return 0
+  const from = Math.max(
+    0,
+    Math.min(values.length - 1, Math.floor((fromSeconds / sourceDuration) * values.length)),
+  )
+  const to = Math.max(
+    from + 1,
+    Math.min(values.length, Math.ceil((toSeconds / sourceDuration) * values.length)),
+  )
+  let peak = 0
+  for (let index = from; index < to; index += 1) {
+    if (values[index] > peak) peak = values[index]
+  }
+  return peak
+}
+
+function waveformBarPeak(
+  values: readonly number[],
+  segment: MobileEditorSegment,
+  fromSeconds: number,
+  toSeconds: number,
+): number {
+  if (values.length === 0 || segment.sourceDuration <= 0) return 0
+  if (segment.kind !== 'bgm') {
+    return waveformRangePeak(values, fromSeconds, toSeconds, segment.sourceDuration)
+  }
+  const span = Math.max(0, Math.min(segment.sourceDuration, toSeconds - fromSeconds))
+  if (span >= segment.sourceDuration) {
+    return waveformRangePeak(values, 0, segment.sourceDuration, segment.sourceDuration)
+  }
+  let loopStart = fromSeconds % segment.sourceDuration
+  if (loopStart < 0) loopStart += segment.sourceDuration
+  const loopEnd = loopStart + span
+  if (loopEnd <= segment.sourceDuration) {
+    return waveformRangePeak(values, loopStart, loopEnd, segment.sourceDuration)
+  }
+  return Math.max(
+    waveformRangePeak(values, loopStart, segment.sourceDuration, segment.sourceDuration),
+    waveformRangePeak(values, 0, loopEnd - segment.sourceDuration, segment.sourceDuration),
+  )
+}
+
+function waveformBars(segment: MobileEditorSegment): WaveformBar[] {
+  const width = Math.max(4, Math.round(segment.duration * timelinePixelsPerSecond.value))
+  const usableWidth = Math.max(2, width - 4)
+  const pitch = WAVEFORM_BAR_WIDTH + WAVEFORM_BAR_GAP
+  const count = Math.max(3, Math.min(WAVEFORM_MAX_BARS, Math.floor(usableWidth / pitch)))
+  const barWidth = Math.max(1, Math.floor(usableWidth / count) - WAVEFORM_BAR_GAP)
+  const cacheKey = waveformCacheKey(segment)
+  const values = cacheKey === '' ? [] : (waveformCache.value[cacheKey] ?? [])
+  const maximumHeight = segment.track === 'music' ? 20 : 26
+  const bars: WaveformBar[] = []
+  for (let index = 0; index < count; index += 1) {
+    const fromSeconds = (index / count) * segment.duration
+    const toSeconds = ((index + 1) / count) * segment.duration
+    let peak = waveformBarPeak(values, segment, fromSeconds, toSeconds)
+    if (segment.kind === 'bgm' && segment.fadeOutSeconds > 0) {
+      const remaining = segment.duration - toSeconds
+      if (remaining < segment.fadeOutSeconds) {
+        peak *= Math.max(0.04, remaining / segment.fadeOutSeconds)
+      }
+    }
+    const height = Math.max(2, Math.round(2 + (maximumHeight - 2) * (peak / 100)))
+    bars.push({
+      key: `${segment.id}-wave-${index}`,
+      style: `width:${barWidth}px;height:${height}px;`,
+    })
+  }
+  return bars
+}
+
+function collectThumbnailRequests(): ThumbnailRequest[] {
+  const current = scene.value
+  if (current === null) return []
+  const requests: ThumbnailRequest[] = []
+  const segments: MobileEditorSegment[] = []
+  for (const segment of current.tracks.opening) segments.push(segment)
+  for (const segment of current.tracks.intro) segments.push(segment)
+  for (const segment of current.tracks.clip) segments.push(segment)
+  for (const segment of segments) {
+    const assetId = segment.sourceAssetId
+    if (assetId === null || segment.sourceDuration <= 0) continue
+    let request: ThumbnailRequest | null = null
+    for (const candidate of requests) {
+      if (candidate.assetId === assetId) {
+        request = candidate
+        break
+      }
+    }
+    if (request === null) {
+      request = { assetId, timesMs: [] }
+      requests.push(request)
+    }
+    for (let index = 0; index < CLIP_FRAME_POSITIONS.length; index += 1) {
+      const timeMs = clipFrameTimeMs(segment, index)
+      if (request.timesMs.indexOf(timeMs) < 0) request.timesMs.push(timeMs)
+    }
+  }
+  return requests
+}
+
+function collectWaveformRequests(): WaveformRequest[] {
+  const current = scene.value
+  if (current === null) return []
+  const requests: WaveformRequest[] = []
+  const segments: MobileEditorSegment[] = []
+  for (const segment of current.tracks.voice) segments.push(segment)
+  for (const segment of current.tracks.music) segments.push(segment)
+  for (const segment of segments) {
+    const assetId = segment.sourceAssetId
+    if (assetId === null) continue
+    const buckets = waveformBucketCount(segment)
+    const mode = waveformMode(segment)
+    let exists = false
+    for (const request of requests) {
+      if (
+        request.assetId === assetId &&
+        request.buckets === buckets &&
+        request.mode === mode
+      ) {
+        exists = true
+        break
+      }
+    }
+    if (!exists) requests.push({ assetId, buckets, mode })
+  }
+  return requests
+}
+
+async function loadTimelineThumbnails(generation: number): Promise<void> {
+  const requests = collectThumbnailRequests()
+  for (const request of requests) {
+    if (generation !== timelineMediaGeneration || leaving) return
+    const result = await getMobileVideoThumbnails(request.assetId, request.timesMs)
+    if (generation !== timelineMediaGeneration || leaving || !result.ok) continue
+    const next: Record<string, string> = { ...thumbnailCache.value }
+    let changed = false
+    for (const timeMs of request.timesMs) {
+      const uri = result.value[String(timeMs)]
+      if (typeof uri === 'string' && uri !== '') {
+        next[thumbnailCacheKey(request.assetId, timeMs)] = uri
+        changed = true
+      }
+    }
+    if (changed) thumbnailCache.value = next
+  }
+}
+
+async function loadTimelineWaveforms(generation: number): Promise<void> {
+  const requests = collectWaveformRequests()
+  for (const request of requests) {
+    if (generation !== timelineMediaGeneration || leaving) return
+    const result = await getMobileAudioWaveform(request.assetId, request.buckets, request.mode)
+    if (generation !== timelineMediaGeneration || leaving || !result.ok) continue
+    if (result.value.length === 0) continue
+    const next: Record<string, number[]> = { ...waveformCache.value }
+    next[`${request.assetId}:${request.buckets}:${request.mode}`] = result.value.slice()
+    waveformCache.value = next
+  }
+}
+
+function loadTimelineMedia(): void {
+  if (timelineMediaRequested) return
+  timelineMediaRequested = true
+  const generation = timelineMediaGeneration
+  void loadTimelineThumbnails(generation)
+  void loadTimelineWaveforms(generation)
+}
+
+function clearTimelineMedia(): void {
+  timelineMediaGeneration += 1
+  timelineMediaRequested = false
+  thumbnailCache.value = {}
+  waveformCache.value = {}
+}
+
+function controlsDisabled(): boolean {
+  const current = task.value
+  return (
+    leavingUi.value ||
+    retryBusy.value ||
+    current === null ||
+    current.status === 'failed'
+  )
+}
+
+function clampPosition(value: number): number {
+  const duration = totalDurationMs.value
+  if (value < 0) return 0
+  if (value > duration) return duration
+  return value
+}
+
+function snapPosition(value: number): number {
+  const tolerance = (5 / timelinePixelsPerSecond.value) * 1000
+  let snapped = value
+  let closest = tolerance
+  for (const point of snapPointsMs.value) {
+    const distance = Math.abs(point - value)
+    if (distance <= closest) {
+      closest = distance
+      snapped = point
+    }
+  }
+  return clampPosition(snapped)
+}
+
+function timelineTargetForPosition(value: number): number {
+  const seconds = clampPosition(value) / 1000
+  return Math.max(
+    0,
+    Math.round(seconds * timelinePixelsPerSecond.value),
+  )
+}
+
+function syncTimelineScroll(value: number, force: boolean): void {
+  const target = timelineTargetForPosition(value)
+  if (!force && target === timelineScrollLeft.value) return
+  timelineScrollLeft.value = target
+}
+
+function timelineAnchorPosition(): number {
+  return positionPinned || timelineUserActive
+    ? positionMs.value
+    : (task.value?.positionMs ?? positionMs.value)
+}
+
+function applyTimelineZoom(next: number): void {
+  const clamped = Math.min(
+    MAX_TIMELINE_PIXELS_PER_SECOND,
+    Math.max(MIN_TIMELINE_PIXELS_PER_SECOND, Math.round(next * 10) / 10),
+  )
+  if (clamped === timelinePixelsPerSecond.value) return
+  const anchor = timelineAnchorPosition()
+  timelinePixelsPerSecond.value = clamped
+  timelineZoomInitialized = true
+  syncTimelineScroll(anchor, true)
+}
+
+function zoomTimelineOut(): void {
+  applyTimelineZoom(timelinePixelsPerSecond.value - TIMELINE_ZOOM_STEP)
+}
+
+function zoomTimelineIn(): void {
+  applyTimelineZoom(timelinePixelsPerSecond.value + TIMELINE_ZOOM_STEP)
+}
+
+function fitTimeline(): void {
+  const current = scene.value
+  if (current === null || current.totalDuration <= 0) return
+  const available = Math.max(80, timelineViewportWidth.value - 8)
+  applyTimelineZoom(available / current.totalDuration)
+}
+
+function applySnapshot(
+  snapshot: MobilePreviewSnapshot,
+  preservePosition: boolean,
+): boolean {
+  const current = task.value
+  if (current === null || current.taskId !== snapshot.taskId) return false
+  task.value = snapshot
+
+  if (snapshot.status === 'failed') {
+    nativeError.value = snapshot.error?.message ?? '预览暂时无法继续，请重试。'
+    stopPolling()
+    return true
+  }
+
+  nativeError.value = snapshot.error?.message ?? ''
+  if (snapshot.hasRenderedFrame) loadTimelineMedia()
+  if (!preservePosition && !timelineUserActive) {
+    const latestPosition = clampPosition(snapshot.positionMs)
+    positionMs.value = latestPosition
+    syncTimelineScroll(latestPosition, false)
+  }
+  if (snapshot.playing) positionPinned = false
+  return true
+}
+
+function handleNativeFailure(message: string): void {
+  nativeError.value = message
+  stopPolling()
+}
+
+async function measureNode(selector: string): Promise<EditorRect | null> {
+  return new Promise<EditorRect | null>((resolve) => {
+    uni.createSelectorQuery().select(selector).boundingClientRect().exec((result) => {
+      const info = result[0] as NodeInfo
+      if (info === null) {
+        resolve(null)
+        return
+      }
+      resolve({
+        left: info.left ?? 0,
+        top: info.top ?? 0,
+        width: info.width ?? 0,
+        height: info.height ?? 0,
+      })
+    })
+  })
+}
+
+async function measureTimelineViewport(): Promise<void> {
+  const info = await measureNode('#tr-timeline-viewport')
+  if (info === null || info.width < 80) return
+  const nextWidth = Math.round(info.width)
+  const widthChanged = nextWidth !== timelineViewportWidth.value
+  if (widthChanged) timelineViewportWidth.value = nextWidth
+  if (!timelineZoomInitialized) {
+    timelinePixelsPerSecond.value = Math.max(
+      MIN_TIMELINE_PIXELS_PER_SECOND,
+      Math.min(48, Math.round((nextWidth / DEFAULT_VISIBLE_SECONDS) * 10) / 10),
+    )
+    timelineZoomInitialized = true
+  } else if (!widthChanged) {
+    return
+  }
+  syncTimelineScroll(positionPinned ? positionMs.value : (task.value?.positionMs ?? positionMs.value), true)
+}
+
+function stopPolling(): void {
+  pollGeneration += 1
+  if (pollTimer !== null) {
+    clearTimeout(pollTimer)
+    pollTimer = null
+  }
+}
+
+function startPolling(delay: number): void {
+  if (leaving || !pageVisible) return
+  if (pollTimer !== null) {
+    clearTimeout(pollTimer)
+    pollTimer = null
+  }
+  const generation = pollGeneration + 1
+  pollGeneration = generation
+
+  const poll = async (): Promise<void> => {
+    if (leaving || !pageVisible || generation !== pollGeneration) return
+    const current = task.value
+    if (current === null) return
+    const taskId = current.taskId
+    const result = await getMobilePreviewTask(taskId)
+    if (leaving || !pageVisible || generation !== pollGeneration) return
+    if (!result.ok) {
+      handleNativeFailure(result.error.message)
+      return
+    }
+    if (result.value.taskId !== taskId) return
+
+    const preservePosition =
+      timelineUserActive ||
+      positionPinned ||
+      seekRunning ||
+      queuedSeekMs !== null
+    applySnapshot(result.value, preservePosition)
+
+    const latest = task.value
+    if (latest === null) return
+    const shouldContinue =
+      latest.status !== 'failed' &&
+      (latest.playing ||
+        !latest.hasRenderedFrame ||
+        latest.status === 'loading')
+    if (shouldContinue && !leaving && pageVisible) {
+      pollTimer = setTimeout(poll, latest.playing ? 50 : 120)
+    } else {
+      pollTimer = null
+    }
+  }
+
+  pollTimer = setTimeout(poll, delay)
+}
+
+async function pausePlayback(): Promise<boolean> {
+  const current = task.value
+  if (current === null) return false
+  stopPolling()
+  const preservePosition = timelineUserActive || positionPinned
+  const result = await setMobilePreviewPlaying(current.taskId, false)
+  if (leaving) return false
+  if (!result.ok) {
+    handleNativeFailure(result.error.message)
+    return false
+  }
+  if (!timelineUserActive) positionPinned = false
+  applySnapshot(result.value, preservePosition)
+  if (!result.value.hasRenderedFrame) startPolling(120)
+  return true
+}
+
+async function drainSeekQueue(): Promise<void> {
+  if (seekRunning || leaving) return
+  seekRunning = true
+
+  while (queuedSeekMs !== null && !leaving) {
+    const current = task.value
+    if (current === null) {
+      queuedSeekMs = null
+      break
+    }
+    const target = queuedSeekMs
+    const scrubbing = queuedSeekScrubbing
+    queuedSeekMs = null
+    const result = await seekMobilePreview(current.taskId, target, scrubbing)
+    if (leaving) break
+    if (!result.ok) {
+      queuedSeekMs = null
+      handleNativeFailure(result.error.message)
+      break
+    }
+    applySnapshot(result.value, true)
+    positionMs.value = target
+    if (!scrubbing) syncTimelineScroll(target, false)
+  }
+
+  seekRunning = false
+  if (queuedSeekMs !== null && !leaving) {
+    void drainSeekQueue()
+    return
+  }
+  if (!leaving && nativeError.value === '') {
+    const latest = task.value
+    if (latest !== null && !latest.hasRenderedFrame) startPolling(120)
+    if (playAfterSeek) {
+      playAfterSeek = false
+      void startPlaybackNow()
+    }
+  }
+}
+
+function queueSeek(
+  milliseconds: number,
+  scrubbing: boolean,
+  syncView: boolean,
+): void {
+  const target = clampPosition(Math.round(milliseconds))
+  positionMs.value = target
+  positionPinned = true
+  if (syncView) syncTimelineScroll(target, false)
+  queuedSeekMs = target
+  queuedSeekScrubbing = scrubbing
+  if (!seekRunning) void drainSeekQueue()
+}
+
+async function startPlaybackNow(): Promise<void> {
+  if (leaving || playStarting) return
+  const current = task.value
+  if (current === null || current.status === 'failed') return
+
+  if (positionMs.value >= totalDurationMs.value - 40) {
+    positionPinned = true
+    playAfterSeek = true
+    queueSeek(0, false, true)
+    return
+  }
+
+  playStarting = true
+  const result = await setMobilePreviewPlaying(current.taskId, true)
+  playStarting = false
+  if (leaving) return
+  if (!result.ok) {
+    handleNativeFailure(result.error.message)
+    return
+  }
+  applySnapshot(result.value, positionPinned)
+  startPolling(50)
+}
+
+function cancelTimelineInteraction(): void {
+  if (timelineFinalizeTimer !== null) {
+    clearTimeout(timelineFinalizeTimer)
+    timelineFinalizeTimer = null
+  }
+  pinchActive = false
+  pinchStartDistance = 1
+  timelineTouchDown = false
+  timelineUserActive = false
+  timelineScrubbed = false
+  playAfterSeek = false
+}
+
+function clearTimelineFinalizeTimer(): void {
+  if (timelineFinalizeTimer !== null) {
+    clearTimeout(timelineFinalizeTimer)
+    timelineFinalizeTimer = null
+  }
+}
+
+function scheduleTimelineFinalize(delay: number): void {
+  clearTimelineFinalizeTimer()
+  timelineFinalizeTimer = setTimeout(() => {
+    timelineFinalizeTimer = null
+    finishTimelineInteraction()
+  }, delay)
+}
+
+function finishTimelineInteraction(): void {
+  if (!timelineUserActive) return
+  const shouldCommit = timelineScrubbed
+  timelineTouchDown = false
+  timelineUserActive = false
+  timelineScrubbed = false
+  if (shouldCommit && !leaving) {
+    queueSeek(positionMs.value, false, true)
+  }
+}
+
+function timelineTouchDistance(event: TouchEvent): number {
+  const first = event.touches[0]
+  const second = event.touches[1]
+  if (first === undefined || second === undefined) return 0
+  const deltaX = first.pageX - second.pageX
+  const deltaY = first.pageY - second.pageY
+  return Math.sqrt(deltaX * deltaX + deltaY * deltaY)
+}
+
+function beginTimelinePinch(event: TouchEvent): void {
+  const distance = timelineTouchDistance(event)
+  if (distance <= 0) return
+  clearTimelineFinalizeTimer()
+  if (!timelineUserActive) {
+    timelineUserActive = true
+    timelineScrubbed = false
+    playAfterSeek = false
+    if (playing.value) void pausePlayback()
+  }
+  pinchActive = true
+  pinchStartDistance = distance
+  pinchStartPixelsPerSecond = timelinePixelsPerSecond.value
+  pinchAnchorMs = positionMs.value
+  timelineTouchDown = false
+}
+
+function onTimelineTouchStart(event: TouchEvent): void {
+  if (scene.value === null || leaving) return
+  if (pinchActive) return
+  if (event.touches.length >= 2) {
+    beginTimelinePinch(event)
+    return
+  }
+  clearTimelineFinalizeTimer()
+  timelineTouchDown = true
+  timelineUserActive = true
+  timelineScrubbed = false
+  playAfterSeek = false
+  if (playing.value) void pausePlayback()
+}
+
+function onTimelineTouchMove(event: TouchEvent): void {
+  if (scene.value === null || leaving) return
+  if (event.touches.length >= 2) {
+    if (!pinchActive) beginTimelinePinch(event)
+    if (!pinchActive || pinchStartDistance <= 0) return
+    const distance = timelineTouchDistance(event)
+    if (distance <= 0) return
+    const next = pinchStartPixelsPerSecond * (distance / pinchStartDistance)
+    const clamped = Math.min(
+      MAX_TIMELINE_PIXELS_PER_SECOND,
+      Math.max(MIN_TIMELINE_PIXELS_PER_SECOND, Math.round(next * 10) / 10),
+    )
+    if (clamped === timelinePixelsPerSecond.value) return
+    timelinePixelsPerSecond.value = clamped
+    timelineZoomInitialized = true
+    syncTimelineScroll(pinchAnchorMs, true)
+  }
+}
+
+function onTimelineTouchEnd(event: TouchEvent): void {
+  if (pinchActive) {
+    if (event.touches.length > 0) return
+    pinchActive = false
+    pinchStartDistance = 1
+    timelineTouchDown = false
+    if (timelineUserActive) scheduleTimelineFinalize(40)
+    return
+  }
+  timelineTouchDown = false
+  if (timelineUserActive) scheduleTimelineFinalize(220)
+}
+
+function onTimelineScroll(event: UniScrollEvent): void {
+  if (!timelineUserActive || leaving) return
+  if (pinchActive) return
+  if (scene.value === null) return
+  const scrollLeft = event.detail.scrollLeft
+  if (scrollLeft < 0) return
+  const rawPosition = (scrollLeft / timelinePixelsPerSecond.value) * 1000
+  const target = snapPosition(rawPosition)
+  timelineScrubbed = true
+  queueSeek(target, true, false)
+  clearTimelineFinalizeTimer()
+  if (!timelineTouchDown) scheduleTimelineFinalize(180)
+}
+
+function onTimelineScrollEnd(): void {
+  if (!timelineUserActive || timelineTouchDown) return
+  scheduleTimelineFinalize(40)
+}
+
+function togglePlayback(): void {
+  if (controlsDisabled()) return
+  nativeError.value = ''
+  if (playing.value) {
+    playAfterSeek = false
+    void pausePlayback()
+    return
+  }
+  if (seekRunning || queuedSeekMs !== null) {
+    playAfterSeek = true
+    return
+  }
+  if (positionMs.value >= totalDurationMs.value - 40) {
+    positionPinned = true
+    playAfterSeek = true
+    queueSeek(0, false, true)
+    return
+  }
+  void startPlaybackNow()
+}
+
+async function stepFrame(direction: number): Promise<void> {
+  if (controlsDisabled() || controlPending || scene.value === null) return
+  controlPending = true
+  cancelTimelineInteraction()
+  const paused = await pausePlayback()
+  if (paused && !leaving && scene.value !== null) {
+    const frameMilliseconds = 1000 / scene.value.fps
+    queueSeek(
+      positionMs.value + direction * frameMilliseconds,
+      false,
+      true,
+    )
+  }
+  controlPending = false
+}
+
+function selectSegment(segment: MobileEditorSegment): void {
+  if (leaving) return
+  selectedSegmentId.value = segment.id
+}
+
+async function playSelectedSegment(): Promise<void> {
+  const segment = selectedSegment.value
+  if (segment === null || controlsDisabled() || controlPending) return
+  controlPending = true
+  cancelTimelineInteraction()
+  const paused = await pausePlayback()
+  if (paused && !leaving) {
+    positionPinned = true
+    playAfterSeek = true
+    queueSeek(segment.start * 1000, false, true)
+  }
+  controlPending = false
+}
+
+function clearSelection(): void {
+  selectedSegmentId.value = ''
+}
+
+async function attachCurrentSurface(): Promise<void> {
+  const current = task.value
+  if (current === null || leaving || !pageVisible) return
+  const generation = visibilityGeneration
+  const rect = await measureNode('#tr-preview-frame')
+  if (leaving || !pageVisible || generation !== visibilityGeneration) return
+  if (
+    rect === null ||
+    rect.width < 1 ||
+    rect.height < 1
+  ) {
+    if (attachAttempt < 4) {
+      attachAttempt += 1
+      scheduleSurfaceAttach(30)
+    }
+    return
+  }
+  attachAttempt = 0
+  const result = await attachMobilePreviewSurface(current.taskId, {
+    x: Math.round(rect.left),
+    y: Math.round(rect.top),
+    width: Math.round(rect.width),
+    height: Math.round(rect.height),
+  })
+  if (leaving || !pageVisible) return
+  if (!result.ok) {
+    handleNativeFailure(result.error.message)
+    return
+  }
+  applySnapshot(result.value, positionPinned || timelineUserActive)
+  surfaceAttached = !leaving && pageVisible && generation === visibilityGeneration
+}
+
+async function resumePreviewSurface(): Promise<void> {
+  const generation = visibilityGeneration
+  await nextTick()
+  if (
+    leaving ||
+    !pageVisible ||
+    !initialized ||
+    generation !== visibilityGeneration ||
+    task.value === null
+  ) {
+    return
+  }
+  attachAttempt = 0
+  await attachCurrentSurface()
+  if (
+    leaving ||
+    !pageVisible ||
+    nativeError.value !== '' ||
+    generation !== visibilityGeneration
+  ) {
+    return
+  }
+  const latest = task.value
+  if (latest !== null && latest.status !== 'failed') {
+    startPolling(latest.playing ? 50 : 120)
+  }
+}
+
+function scheduleSurfaceAttach(delay: number): void {
+  if (attachTimer !== null) clearTimeout(attachTimer)
+  attachTimer = setTimeout(() => {
+    attachTimer = null
+    void attachCurrentSurface()
+  }, delay)
+}
+
+async function startPreviewTask(): Promise<void> {
+  const currentScene = scene.value
+  const currentDocument = document.value
+  if (currentScene === null || currentDocument === null || leaving) return
+  if (previewStarting) return
+  previewStarting = true
+  nativeError.value = ''
+  positionPinned = false
+
+  const started = await startMobilePreview(
+    currentScene.plan,
+    currentDocument.id,
+    currentDocument.updatedAt,
+  )
+  if (leaving) {
+    previewStarting = false
+    if (started.ok) await releaseTaskQuietly(started.value.taskId)
+    return
+  }
+  if (!started.ok) {
+    previewStarting = false
+    handleNativeFailure(started.error.message)
+    return
+  }
+
+  task.value = started.value
+  if (started.value.hasRenderedFrame) loadTimelineMedia()
+  positionMs.value = 0
+  timelineScrollLeft.value = 0
+  previewStarting = false
+  if (started.value.status === 'failed') {
+    handleNativeFailure(started.value.error?.message ?? '预览暂时无法继续，请重试。')
+    return
+  }
+
+  if (!pageVisible) return
+  await nextTick()
+  if (leaving || !pageVisible) return
+  void attachCurrentSurface()
+  await measureTimelineViewport()
+  if (leaving || !pageVisible) return
+  startPolling(40)
+  const resumeRaw = uni.getStorageSync(`${PREVIEW_RETURN_POSITION_PREFIX}${currentDocument.id}`)
+  if (typeof resumeRaw === 'number' && resumeRaw > 0) {
+    queueSeek(resumeRaw, false, true)
+  }
+  uni.removeStorageSync(`${PREVIEW_RETURN_POSITION_PREFIX}${currentDocument.id}`)
+}
+
+async function retryPreview(): Promise<void> {
+  if (retryBusy.value || leaving || scene.value === null) return
+  retryBusy.value = true
+  nativeError.value = ''
+  cancelTimelineInteraction()
+  stopPolling()
+  const current = task.value
+  if (current !== null) {
+    await setMobilePreviewPlaying(current.taskId, false)
+    await detachMobilePreviewSurface(current.taskId)
+    await releaseMobilePreviewTask(current.taskId)
+  }
+  task.value = null
+  surfaceAttached = false
+  previewStarting = false
+  retryBusy.value = false
+  if (!leaving) await startPreviewTask()
+}
+
+async function initializeEditor(): Promise<void> {
+  if (bootstrapRunning || initialized || leaving) return
+  bootstrapRunning = true
+  loading.value = true
+  fatalError.value = ''
+  nativeError.value = ''
+  clearTimelineMedia()
+  timelineZoomInitialized = false
+  timelinePixelsPerSecond.value = DEFAULT_TIMELINE_PIXELS_PER_SECOND
+
+  const id = activeProjectId()
+  if (id === null) {
+    fatalError.value = '请先从项目列表打开一个项目。'
+    loading.value = false
+    bootstrapRunning = false
+    return
+  }
+
+  const loaded = await loadProject(id)
+  if (leaving) {
+    bootstrapRunning = false
+    return
+  }
+  if (!loaded.ok) {
+    fatalError.value = loaded.error.message
+    loading.value = false
+    bootstrapRunning = false
+    return
+  }
+  const loadedLibrary = await loadLibrary()
+  if (leaving) {
+    bootstrapRunning = false
+    return
+  }
+  if (!loadedLibrary.ok) {
+    fatalError.value = loadedLibrary.error.message
+    loading.value = false
+    bootstrapRunning = false
+    return
+  }
+  libraryView.value = loadedLibrary.value
+
+  const ensured = await ensureDefaultMobileBgm(loaded.value, loadedLibrary.value)
+  if (leaving) {
+    bootstrapRunning = false
+    return
+  }
+  const activeDocument = ensured.ok ? ensured.value : loaded.value
+  if (!ensured.ok) toast(ensured.error.message)
+  document.value = activeDocument
+
+  const built = buildMobileEditorScene(activeDocument, loadedLibrary.value)
+  if (!built.ok) {
+    fatalError.value = built.error.message
+    loading.value = false
+    bootstrapRunning = false
+    return
+  }
+
+  scene.value = built.value
+  selectedSegmentId.value = ''
+  positionMs.value = 0
+  timelineScrollLeft.value = 0
+  loading.value = false
+  initialized = true
+  bootstrapRunning = false
+
+  await nextTick()
+  await startPreviewTask()
+}
+
+function retryInitialize(): void {
+  if (bootstrapRunning || leaving) return
+  initialized = false
+  bootstrapRunning = false
+  void initializeEditor()
+}
+
+async function releaseTaskQuietly(taskId: string): Promise<void> {
+  await setMobilePreviewPlaying(taskId, false)
+  await detachMobilePreviewSurface(taskId)
+  await releaseMobilePreviewTask(taskId)
+}
+
+async function suspendPreview(): Promise<void> {
+  const generation = visibilityGeneration
+  cancelTimelineInteraction()
+  stopPolling()
+  playAfterSeek = false
+  queuedSeekMs = null
+  if (attachTimer !== null) {
+    clearTimeout(attachTimer)
+    attachTimer = null
+  }
+  const current = task.value
+  if (current === null || leaving) return
+  const taskId = current.taskId
+  await setMobilePreviewPlaying(taskId, false)
+  if (leaving || generation !== visibilityGeneration) return
+  await detachMobilePreviewSurface(taskId)
+  if (leaving || generation !== visibilityGeneration) return
+  surfaceAttached = false
+}
+
+async function leaveEditor(destination: 'back' | 'export' | 'compose'): Promise<void> {
+  if (leavingUi.value) return
+  const currentDocument = document.value
+  const resumePosition = positionMs.value
+  if (currentDocument !== null && destination !== 'back') {
+    uni.setStorageSync(
+      `${PREVIEW_RETURN_POSITION_PREFIX}${currentDocument.id}`,
+      resumePosition,
+    )
+  }
+
+  leavingUi.value = true
+  leaving = true
+  visibilityGeneration += 1
+  cancelTimelineInteraction()
+  stopPolling()
+  playAfterSeek = false
+  queuedSeekMs = null
+  if (attachTimer !== null) {
+    clearTimeout(attachTimer)
+    attachTimer = null
+  }
+
+  const current = task.value
+  if (current !== null) {
+    await setMobilePreviewPlaying(current.taskId, false)
+    await detachMobilePreviewSurface(current.taskId)
+    await releaseMobilePreviewTask(current.taskId)
+  }
+  task.value = null
+  surfaceAttached = false
+
+  if (destination === 'export') {
+    redirectTo('/pages/export/index')
+    return
+  }
+  if (destination === 'compose') {
+    redirectTo('/pages/compose/index')
+    return
+  }
+  uni.switchTab({ url: '/pages/home/index' })
+}
+
+function openProjectEditor(): void {
+  void leaveEditor('compose')
+}
+
+function backToPrevious(): void {
+  void leaveEditor('back')
+}
+
+function goExport(): void {
+  if (scene.value === null) return
+  void leaveEditor('export')
+}
+
+onReady(() => {
+  pageReady = true
+  pageVisible = true
+  if (!initialized && !bootstrapRunning) void initializeEditor()
+})
+
+onShow(() => {
+  leaving = false
+  leavingUi.value = false
+  pageVisible = true
+  visibilityGeneration += 1
+  if (pageReady && !initialized && !bootstrapRunning) {
+    void initializeEditor()
+  } else if (pageReady && initialized && task.value !== null) {
+    void resumePreviewSurface()
+  }
+})
+
+onHide(() => {
+  if (leaving) return
+  pageVisible = false
+  visibilityGeneration += 1
+  void suspendPreview()
+})
+
+onBackPress(() => {
+  if (allowProgrammaticBack) {
+    allowProgrammaticBack = false
+    return false
+  }
+  if (!leavingUi.value) void leaveEditor('back')
+  return true
+})
+
+onUnload(() => {
+  pageVisible = false
+  initialized = false
+  leaving = true
+  allowProgrammaticBack = false
+  visibilityGeneration += 1
+  previewStarting = false
+  cancelTimelineInteraction()
+  stopPolling()
+  playAfterSeek = false
+  queuedSeekMs = null
+  if (attachTimer !== null) {
+    clearTimeout(attachTimer)
+    attachTimer = null
+  }
+  const current = task.value
+  task.value = null
+  surfaceAttached = false
+  if (current !== null) void releaseTaskQuietly(current.taskId)
+})
+</script>
+
+<style>
+.tr-theme-root {
+  flex: 1;
+  background-color: var(--tr-bg-0);
+}
+.tr-page {
+  flex: 1;
+  flex-direction: column;
+  background-color: var(--tr-bg-0);
+}
+.tr-status-space {
+  height: var(--status-bar-height);
+}
+.tr-disabled {
+  opacity: 0.42;
+}
+.tr-topbar {
+  height: 54px;
+  padding: 0 14px;
+  flex-direction: row;
+  align-items: center;
+  box-sizing: border-box;
+}
+.tr-topbar-back {
+  width: 40px;
+  height: 40px;
+  margin-right: 6px;
+  border-radius: 20px;
+  align-items: center;
+  justify-content: center;
+}
+.tr-topbar-copy {
+  flex: 1;
+  margin-right: 10px;
+  overflow: hidden;
+}
+.tr-project-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 26px;
+  color: var(--tr-fg-1);
+}
+.tr-save-row {
+  margin-top: 2px;
+  flex-direction: row;
+  align-items: center;
+}
+.tr-save-dot {
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background-color: var(--tr-ok);
+}
+.tr-save-dot-error {
+  background-color: var(--tr-err);
+}
+.tr-save-label {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--tr-fg-3);
+}
+.tr-export-button {
+  margin-left: 8px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 14px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-primary);
+}
+.tr-export-button-disabled {
+  opacity: 0.42;
+}
+.tr-export-text {
+  margin-right: 5px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tr-on-primary);
+}
+.tr-topbar-actions {
+  flex-shrink: 0;
+  flex-direction: row;
+  align-items: center;
+}
+.tr-edit-button {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 14px;
+  border: 1px solid var(--tr-border);
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+  box-sizing: border-box;
+}
+.tr-edit-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tr-fg-1);
+}
+
+.tr-state-wrap {
+  flex: 1;
+  padding: 24px 22px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.tr-state-card {
+  width: 100%;
+  padding: 28px 24px;
+  border-radius: 24px;
+  border: 1px solid var(--tr-border-subtle);
+  align-items: center;
+  background-color: var(--tr-bg-1);
+  box-sizing: border-box;
+}
+.tr-state-mark {
+  width: 58px;
+  height: 58px;
+  margin-bottom: 16px;
+  border-radius: 29px;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+}
+.tr-state-mark-error {
+  background-color: var(--tr-err-bg);
+}
+.tr-state-title {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 26px;
+  color: var(--tr-fg-1);
+  text-align: center;
+}
+.tr-state-copy {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 21px;
+  color: var(--tr-fg-2);
+  text-align: center;
+}
+.tr-state-actions {
+  width: 100%;
+  margin-top: 22px;
+  flex-direction: row;
+}
+.tr-state-primary {
+  flex: 1;
+  height: 42px;
+  margin-right: 8px;
+  border-radius: 14px;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-primary);
+}
+.tr-state-primary-text {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tr-on-primary);
+}
+.tr-state-secondary {
+  flex: 1;
+  height: 42px;
+  margin-left: 8px;
+  border-radius: 14px;
+  border: 1px solid var(--tr-border);
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-2);
+}
+.tr-state-secondary-text {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tr-fg-1);
+}
+
+.tr-workbench {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 14px 0;
+  box-sizing: border-box;
+}
+.tr-preview-card {
+  padding: 7px 9px 9px;
+  margin-bottom: 4px;
+  border-radius: 20px;
+  border: 1px solid var(--tr-border-subtle);
+  align-items: center;
+  background-color: var(--tr-bg-1);
+  box-sizing: border-box;
+}
+.tr-preview-meta {
+  width: 100%;
+  height: 24px;
+  margin-bottom: 5px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.tr-preview-badge {
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 9px;
+  flex-direction: row;
+  align-items: center;
+  background-color: var(--tr-bg-3);
+}
+.tr-preview-badge-error {
+  background-color: var(--tr-err-bg);
+}
+.tr-preview-badge-dot {
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 3px;
+  background-color: var(--tr-ok);
+}
+.tr-preview-badge-dot-error {
+  background-color: var(--tr-err);
+}
+.tr-preview-badge-text {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tr-fg-2);
+}
+.tr-spec-chip {
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 9px;
+  font-size: 10px;
+  line-height: 23px;
+  color: var(--tr-fg-3);
+  background-color: var(--tr-bg-3);
+}
+.tr-preview-stage {
+  width: 100%;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+}
+.tr-preview-frame {
+  border-radius: 5px;
+  overflow: hidden;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-media-bg);
+}
+.tr-preview-placeholder {
+  align-items: center;
+  justify-content: center;
+}
+.tr-preview-loader {
+  width: 20px;
+  height: 20px;
+  margin-bottom: 7px;
+  border-radius: 10px;
+  border: 2px solid var(--tr-media-border);
+  border-top-color: var(--tr-media-text);
+}
+.tr-preview-placeholder-text {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--tr-media-text-muted);
+}
+.tr-preview-error {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  padding: 10px 18px;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-media-panel);
+}
+.tr-preview-error-title {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 19px;
+  color: var(--tr-media-text);
+  text-align: center;
+}
+.tr-preview-error-copy {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--tr-media-text-muted);
+  text-align: center;
+}
+.tr-preview-retry {
+  height: 30px;
+  margin-top: 8px;
+  padding: 0 13px;
+  border-radius: 11px;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-media-overlay);
+}
+.tr-preview-retry-text {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tr-media-text);
+}
+
+.tr-controls {
+  height: 50px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.tr-time-group {
+  flex-direction: row;
+  align-items: flex-end;
+}
+.tr-time-current {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 28px;
+  color: var(--tr-fg-1);
+}
+.tr-time-total {
+  margin-left: 5px;
+  font-size: 12px;
+  color: var(--tr-fg-3);
+}
+.tr-transport {
+  flex-direction: row;
+  align-items: center;
+}
+.tr-transport-button {
+  width: 36px;
+  height: 36px;
+  margin-left: 4px;
+  border-radius: 18px;
+  align-items: center;
+  justify-content: center;
+}
+.tr-transport-primary {
+  width: 46px;
+  height: 46px;
+  margin-left: 8px;
+  border-radius: 23px;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-primary);
+}
+.tr-timeline-section {
+  flex: 1;
+  min-height: 0;
+  margin-top: 1px;
+  padding-top: 2px;
+  border-top-left-radius: 18px;
+  border-top-right-radius: 18px;
+  border: 1px solid var(--tr-timeline-border);
+  background-color: var(--tr-timeline-bg);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.tr-timeline-head {
+  height: 44px;
+  padding: 0 10px 0 12px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.tr-timeline-heading {
+  flex-direction: row;
+  align-items: center;
+}
+.tr-timeline-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tr-fg-1);
+}
+.tr-zoom-controls {
+  flex-direction: row;
+  align-items: center;
+}
+.tr-zoom-button {
+  width: 40px;
+  height: 36px;
+  margin-left: 6px;
+  border-radius: 10px;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-control-bg);
+  border: 1px solid var(--tr-control-border);
+  box-sizing: border-box;
+}
+.tr-zoom-fit {
+  width: 50px;
+}
+.tr-zoom-text {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--tr-fg-1);
+  text-align: center;
+}
+.tr-zoom-disabled {
+  opacity: 0.34;
+}
+.tr-timeline-body {
+  height: 220px;
+  flex-direction: row;
+}
+.tr-track-labels {
+  width: 76px;
+  height: 220px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--tr-timeline-border);
+  background-color: var(--tr-timeline-header-bg);
+  box-sizing: border-box;
+}
+.tr-track-labels-head {
+  height: 24px;
+  padding-left: 9px;
+  justify-content: center;
+  border-bottom: 1px solid var(--tr-timeline-border);
+  background-color: var(--tr-timeline-header-bg);
+  box-sizing: border-box;
+}
+.tr-track-labels-head-text {
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 12px;
+  color: var(--tr-timeline-muted);
+}
+.tr-track-label {
+  padding: 0 6px 0 7px;
+  flex-direction: row;
+  align-items: center;
+  border-bottom: 1px solid var(--tr-timeline-border);
+  box-sizing: border-box;
+}
+.tr-track-label-opening {
+  height: 30px;
+  border-bottom-color: var(--tr-track-opening-border);
+  background-color: var(--tr-track-opening-bg);
+}
+.tr-track-label-intro {
+  height: 32px;
+  border-bottom-color: var(--tr-track-intro-border);
+  background-color: var(--tr-track-intro-bg);
+}
+.tr-track-label-clip {
+  height: 64px;
+  border-bottom-color: var(--tr-track-clip-border);
+  background-color: var(--tr-track-clip-bg);
+}
+.tr-track-label-voice {
+  height: 38px;
+  border-bottom-color: var(--tr-track-voice-border);
+  background-color: var(--tr-track-voice-bg);
+}
+.tr-track-label-music {
+  height: 32px;
+  border-bottom-color: var(--tr-track-music-border);
+  background-color: var(--tr-track-music-bg);
+}
+.tr-track-label-badge {
+  width: 22px;
+  height: 16px;
+  margin-right: 4px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-track-badge-neutral-bg);
+}
+.tr-track-label-badge-text {
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 11px;
+  color: var(--tr-track-badge-neutral-fg);
+}
+.tr-track-label-badge-opening,
+.tr-track-label-badge-music {
+  background-color: var(--tr-warn-bg);
+}
+.tr-track-label-badge-text-opening,
+.tr-track-label-badge-text-music {
+  color: var(--tr-track-music-accent);
+}
+.tr-track-label-badge-intro {
+  background-color: var(--tr-track-intro-border);
+}
+.tr-track-label-badge-text-intro {
+  color: var(--tr-track-intro-accent);
+}
+.tr-track-label-badge-voice {
+  background-color: var(--tr-ok-bg);
+}
+.tr-track-label-badge-text-voice {
+  color: var(--tr-track-voice-accent);
+}
+.tr-track-label-name {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--tr-timeline-label);
+  white-space: nowrap;
+}
+.tr-timeline-viewport {
+  flex: 1;
+  min-width: 0;
+  height: 220px;
+  position: relative;
+  overflow: hidden;
+  background-color: var(--tr-timeline-bg);
+}
+.tr-timeline-scroll {
+  width: 100%;
+  height: 220px;
+}
+.tr-timeline-canvas {
+  flex-direction: row;
+  align-items: flex-start;
+}
+.tr-timeline-spacer {
+  flex-shrink: 0;
+}
+.tr-timeline-data {
+  flex-shrink: 0;
+  flex-direction: column;
+}
+.tr-ruler-row {
+  width: 100%;
+  height: 24px;
+  position: relative;
+  border-bottom: 1px solid var(--tr-timeline-border);
+  background-color: var(--tr-timeline-header-bg);
+  box-sizing: border-box;
+}
+.tr-ruler-tick {
+  height: 24px;
+  position: absolute;
+  top: 0;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.tr-ruler-label {
+  height: 15px;
+  padding-top: 2px;
+  font-size: 10px;
+  line-height: 13px;
+  color: var(--tr-timeline-muted);
+  white-space: nowrap;
+}
+.tr-ruler-mark {
+  width: 1px;
+  height: 5px;
+  background-color: var(--tr-timeline-border);
+}
+.tr-ruler-mark-major {
+  height: 8px;
+  background-color: var(--tr-border-strong);
+}
+.tr-track-row {
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+}
+.tr-track-row-opening {
+  height: 30px;
+  border-bottom: 1px solid var(--tr-track-opening-border);
+  background-color: var(--tr-track-opening-bg);
+}
+.tr-track-row-intro {
+  height: 32px;
+  border-bottom: 1px solid var(--tr-track-intro-border);
+  background-color: var(--tr-track-intro-bg);
+}
+.tr-track-row-clip {
+  height: 64px;
+  border-bottom: 1px solid var(--tr-track-clip-border);
+  background-color: var(--tr-track-clip-bg);
+}
+.tr-track-row-voice {
+  height: 38px;
+  border-bottom: 1px solid var(--tr-track-voice-border);
+  background-color: var(--tr-track-voice-bg);
+}
+.tr-track-row-music {
+  height: 32px;
+  background-color: var(--tr-track-music-bg);
+}
+.tr-track-empty {
+  height: 100%;
+  padding-left: 8px;
+  position: absolute;
+  left: 0;
+  top: 0;
+  align-items: flex-start;
+  justify-content: center;
+}
+.tr-track-empty-text {
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--tr-timeline-empty);
+}
+.tr-segment {
+  position: absolute;
+  border-radius: 4px;
+  overflow: hidden;
+  box-sizing: border-box;
+  background-color: var(--tr-track-segment-default);
+}
+.tr-segment-opening {
+  top: 3px;
+  bottom: 3px;
+  padding: 0;
+  border: 1px solid var(--tr-timeline-segment-border);
+  background-color: var(--tr-track-segment-opening);
+}
+.tr-segment-intro {
+  top: 3px;
+  bottom: 3px;
+  padding: 0;
+  border: 1px solid var(--tr-timeline-segment-border);
+  background-color: var(--tr-track-segment-intro);
+}
+.tr-segment-clip {
+  top: 5px;
+  bottom: 5px;
+  padding: 0;
+  border: 1px solid var(--tr-timeline-segment-border);
+  background-color: var(--tr-track-segment-clip);
+}
+.tr-segment-voice {
+  top: 3px;
+  bottom: 3px;
+  border: 1px solid var(--tr-track-voice-border);
+  background-color: var(--tr-track-voice-soft);
+}
+.tr-segment-music {
+  top: 3px;
+  bottom: 3px;
+  border: 1px solid var(--tr-track-music-border);
+  background-color: var(--tr-track-music-soft);
+}
+.tr-segment-current {
+  border-color: var(--tr-border-strong);
+}
+.tr-segment-selected {
+  border: 2px solid var(--tr-primary);
+}
+.tr-clip-strip {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  flex-direction: row;
+  overflow: hidden;
+}
+.tr-clip-frame {
+  flex: 1;
+  height: 100%;
+  overflow: hidden;
+}
+.tr-clip-image {
+  width: 100%;
+  height: 100%;
+}
+.tr-clip-fallback {
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+.tr-clip-fallback-text {
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 12px;
+  color: var(--tr-clip-fallback-fg);
+}
+.tr-clip-caption {
+  height: 17px;
+  padding: 0 6px;
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  border-radius: 4px;
+  align-items: center;
+  background-color: var(--tr-media-overlay);
+  box-sizing: border-box;
+}
+.tr-clip-caption-text {
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 13px;
+  color: var(--tr-media-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tr-wave-strip {
+  width: 100%;
+  height: 100%;
+  padding: 0 2px;
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.tr-wave-baseline {
+  height: 1px;
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 50%;
+  background-color: var(--tr-wave-baseline);
+}
+.tr-wave-bar {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  margin-right: 1px;
+  border-radius: 1px;
+}
+.tr-wave-bar-voice {
+  background-color: var(--tr-wave-voice);
+}
+.tr-wave-bar-music {
+  background-color: var(--tr-wave-music);
+}
+.tr-playhead {
+  left: 0;
+  right: 0;
+  width: 100%;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 50;
+  pointer-events: none;
+}
+.tr-playhead-line {
+  width: 2px;
+  height: 220px;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: -1px;
+  background-color: var(--tr-fg-1);
+}
+.tr-playhead-cap {
+  width: 12px;
+  height: 4px;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: -6px;
+  border-radius: 2px;
+  background-color: var(--tr-fg-1);
+}
+
+.tr-bottom-panel {
+  padding: 0 14px var(--uni-safe-area-inset-bottom);
+  border-top: 1px solid var(--tr-border-subtle);
+  background-color: var(--tr-bg-1);
+  box-sizing: border-box;
+}
+.tr-bottom-handle {
+  width: 28px;
+  height: 3px;
+  margin: 5px auto 2px;
+  border-radius: 2px;
+  background-color: var(--tr-border);
+}
+.tr-summary-compact {
+  height: 40px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.tr-summary-main {
+  flex: 1;
+  padding-right: 10px;
+  overflow: hidden;
+}
+.tr-summary-title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+  color: var(--tr-fg-1);
+}
+.tr-summary-meta {
+  margin-top: 1px;
+  font-size: 10px;
+  line-height: 15px;
+  color: var(--tr-fg-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tr-summary-hint {
+  flex-shrink: 0;
+  font-size: 10px;
+  line-height: 15px;
+  color: var(--tr-timeline-muted);
+}
+.tr-inspector {
+  flex: 1;
+}
+.tr-inspector-head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.tr-inspector-heading {
+  flex: 1;
+  padding-right: 8px;
+  overflow: hidden;
+}
+.tr-inspector-title-row {
+  flex-direction: row;
+  align-items: center;
+}
+.tr-inspector-title {
+  max-width: 180px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+  color: var(--tr-fg-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tr-inspector-badge {
+  height: 19px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--tr-border);
+  font-size: 9px;
+  line-height: 17px;
+  color: var(--tr-fg-2);
+  background-color: var(--tr-bg-3);
+}
+.tr-inspector-range {
+  margin-top: 1px;
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--tr-fg-2);
+}
+.tr-inspector-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-bg-3);
+}
+.tr-inspector-actions {
+  margin-top: 8px;
+  flex-direction: row;
+}
+.tr-action-primary {
+  flex: 1;
+  height: 40px;
+  border-radius: 12px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--tr-primary);
+}
+.tr-action-primary-text {
+  margin-left: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--tr-on-primary);
+}
+</style>
